@@ -262,7 +262,7 @@ export function Capsule({ s, pageRef, hidden }: {
   const dl = s.downloads.filter((d) => d.state === 'progressing');
   const dlProgress = dl.length ? dl.reduce((a, d) => a + (d.total ? d.received / d.total : 0), 0) / dl.length : 0;
   const island = s.ui.island;
-  const r6 = (s.settings.capsuleStyle ?? 'ada') !== 'ada';
+  const r6 = (s.settings.capsuleStyle ?? 'graphite') !== 'ada';
 
   return (
     <div className="cap-stage" ref={bandRef}>

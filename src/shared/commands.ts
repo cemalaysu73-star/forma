@@ -223,6 +223,19 @@ export function sanitizeSettings(stored: unknown): Settings {
   return out;
 }
 
+/** Current stored-settings revision; bump it with a new step in `migrateSettings`. */
+export const SETTINGS_REV = 1;
+
+/**
+ * One-time settings migrations, keyed by the stored `settingsRev`. Rev 1 (r6 pick, 16 Dec 2026):
+ * graphite capsule + r6 motion become the defaults, so profiles saved with 'ada' / 'r5' move once.
+ * Returns the same object when nothing is to do; a choice made after the migration is never touched.
+ */
+export function migrateSettings(settings: Settings, rev: number): { settings: Settings; rev: number; changed: boolean } {
+  if (rev >= SETTINGS_REV) return { settings, rev, changed: false };
+  return { settings: { ...settings, capsuleStyle: 'graphite', motionSet: 'r6' }, rev: SETTINGS_REV, changed: true };
+}
+
 // Feature tables are merged in; a feature may never redefine a core type.
 const COMMANDS: Record<string, Shape> = { ...STUDIO_COMMANDS, ...GUARD_COMMANDS, ...FLOW_COMMANDS, ...CORE_COMMANDS };
 const QUERIES: Record<string, Shape> = { ...STUDIO_QUERIES, ...GUARD_QUERIES, ...FLOW_QUERIES, ...CORE_QUERIES };

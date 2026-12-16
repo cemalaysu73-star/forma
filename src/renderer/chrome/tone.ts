@@ -96,7 +96,7 @@ export function activeTone(s: WindowSnapshot): string | null {
  * `useAppearance`), so both draw the same body: the overlay's frame 0 lands on the capsule.
  */
 export function applyCapsule(root: HTMLElement, s: WindowSnapshot, theme: 'dark' | 'light', colour: string | null = activeTone(s)): void {
-  const style = s.settings.capsuleStyle ?? 'ada';
+  const style = s.settings.capsuleStyle ?? 'graphite';
   root.dataset.capsule = style;
   const t = style === 'lit' || style === 'glass' ? toneFrom(colour, theme) : { band: null, glass: null, mode: theme };
   root.dataset.tone = t.mode;
@@ -184,7 +184,7 @@ export function useTone(s: WindowSnapshot | null): string | null {
 }
 
 function useOwnTone(s: WindowSnapshot | null, bump: (f: (n: number) => number) => void, enabled: boolean): string | null {
-  const style = s?.settings.capsuleStyle ?? 'ada';
+  const style = s?.settings.capsuleStyle ?? 'graphite';
   const tab = s?.tabs.find((t) => t.id === s.activeTabId);
   const web = tab?.kind === 'web' && !tab.error && !tab.crashed ? tab : null;
   const fromMain = s ? activeTone(s) : null;

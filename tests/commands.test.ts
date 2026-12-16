@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isCommand, isQuery, sanitizeSettings } from '../src/shared/commands';
+import { isCommand, isQuery, migrateSettings, sanitizeSettings, SETTINGS_REV } from '../src/shared/commands';
 import { DEFAULT_SETTINGS } from '../src/shared/types';
 
 describe('isCommand: accepts valid commands', () => {
@@ -234,9 +234,9 @@ describe('settings: round 6 try-out keys', () => {
     expect(set({ motionSet: 'r7' })).toBe(false);
     expect(set({ motionSet: 6 })).toBe(false);
   });
-  it('defaults keep today\'s look and motion', () => {
-    expect(DEFAULT_SETTINGS.capsuleStyle).toBe('ada');
-    expect(DEFAULT_SETTINGS.motionSet).toBe('r5');
+  it('defaults are the graphite capsule and r6 motion', () => {
+    expect(DEFAULT_SETTINGS.capsuleStyle).toBe('graphite');
+    expect(DEFAULT_SETTINGS.motionSet).toBe('r6');
   });
 });
 
@@ -246,7 +246,7 @@ describe('sanitizeSettings (settings read back from disk)', () => {
   });
   it('drops invalid values and unknown keys', () => {
     const s = sanitizeSettings({ capsuleStyle: 'neon', motionSet: 'r6', telemetry: true, sidebarWidth: 9999 });
-    expect(s.capsuleStyle).toBe('ada');
+    expect(s.capsuleStyle).toBe('graphite');
     expect(s.motionSet).toBe('r6');
     expect(s.sidebarWidth).toBe(DEFAULT_SETTINGS.sidebarWidth);
     expect('telemetry' in s).toBe(false);
@@ -255,6 +255,29 @@ describe('sanitizeSettings (settings read back from disk)', () => {
     expect(sanitizeSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(sanitizeSettings('x')).toEqual(DEFAULT_SETTINGS);
     expect(sanitizeSettings(JSON.parse('{"__proto__":{"theme":"dark"},"constructor":1}'))).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe('migrateSettings (settingsRev 1: graphite + r6)', () => {
+  const old = { ...DEFAULT_SETTINGS, capsuleStyle: 'ada' as const, motionSet: 'r5' as const, theme: 'light' as const };
+  it('moves a profile without settingsRev from ada / r5 to graphite / r6 and keeps other keys', () => {
+    const m = migrateSettings(old, 0);
+    expect(m.changed).toBe(true);
+    expect(m.rev).toBe(SETTINGS_REV);
+    expect(m.settings).toEqual({ ...old, capsuleStyle: 'graphite', motionSet: 'r6' });
+  });
+  it('moves a profile that chose lit before the migration existed (rev 0) too', () => {
+    expect(migrateSettings({ ...old, capsuleStyle: 'lit' }, 0).settings.capsuleStyle).toBe('graphite');
+  });
+  it('leaves a migrated profile alone, so a later choice stays', () => {
+    const chosen = { ...DEFAULT_SETTINGS, capsuleStyle: 'lit' as const, motionSet: 'r5' as const };
+    const m = migrateSettings(chosen, SETTINGS_REV);
+    expect(m.changed).toBe(false);
+    expect(m.settings).toBe(chosen);
+  });
+  it('is idempotent', () => {
+    const once = migrateSettings(old, 0);
+    expect(migrateSettings(once.settings, once.rev).changed).toBe(false);
   });
 });
 

@@ -371,7 +371,7 @@ export function SettingsPage({ s }: { s: WindowSnapshot }) {
               stack
               label="Capsule"
               desc="How the capsule at the top of the window is made. Each preview sits over a dark site and a light one."
-              control={(id) => <CapsulePicker labelledBy={id} value={st.capsuleStyle ?? 'ada'} onChange={(capsuleStyle) => set({ capsuleStyle })} />}
+              control={(id) => <CapsulePicker labelledBy={id} value={st.capsuleStyle ?? 'graphite'} onChange={(capsuleStyle) => set({ capsuleStyle })} />}
             />
           ),
         },
@@ -413,7 +413,7 @@ export function SettingsPage({ s }: { s: WindowSnapshot }) {
         row('Motion set', 'Which set of surface animations plays: the first island’s, or the new one being tried.', (id) => (
           <Segmented<'r5' | 'r6'>
             labelledBy={id}
-            value={st.motionSet ?? 'r5'}
+            value={st.motionSet ?? 'r6'}
             onChange={(motionSet) => set({ motionSet })}
             options={[
               { value: 'r5', label: 'First' },

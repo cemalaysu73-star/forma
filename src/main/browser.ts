@@ -4,7 +4,7 @@
 import { app, nativeTheme, session, type Session, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { sanitizeSettings, type Command, type Query } from '../shared/commands';
+import { migrateSettings, sanitizeSettings, type Command, type Query } from '../shared/commands';
 import { DEFAULT_SETTINGS, type Favorite, type Settings, type SpaceSnapshot } from '../shared/types';
 import { Store } from './store';
 import { Downloads } from './downloads';
@@ -72,6 +72,14 @@ class Browser {
       new Store(path.join(app.getPath('userData'), 'forma.db'), sealing, { lazyHistory: true, writeBehindMs: WRITE_BEHIND_MS }),
     );
     this.settings = sanitizeSettings(this.store.get<unknown>('settings', {}));
+    // r6 pick (16 Dec 2026): graphite capsule + r6 motion become the defaults. Profiles saved before
+    // carry 'ada' / 'r5' as stored values, so move them once; a later choice in Settings stays.
+    const mig = migrateSettings(this.settings, this.store.get<number>('settingsRev', 0));
+    if (mig.changed) {
+      this.settings = mig.settings;
+      this.store.set('settings', this.settings);
+      this.store.set('settingsRev', mig.rev);
+    }
     this.spaces = this.store.get('spaces', DEFAULT_SPACES);
     if (!this.spaces.length) this.spaces = DEFAULT_SPACES;
     this.favorites = this.store.get('favorites', []);

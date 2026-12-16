@@ -46,7 +46,7 @@ export const travel = () => (reduced() ? 0 : 1);
 // ── motion set (r6 try-out) ──────────────────────────────────────────────
 
 /**
- * Which motion pass runs: `settings.motionSet` ('r5' default, 'r6' the try-out). Mirrored on
+ * Which motion pass runs: `settings.motionSet` ('r6' default since 16 Dec 2026, 'r5' the earlier pass). Mirrored on
  * `<html data-motion-set>` so CSS can scope r6 rules (`[data-motion-set='r6'] ...`).
  */
 export function motionSet(): 'r5' | 'r6' {

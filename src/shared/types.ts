@@ -165,8 +165,8 @@ export const DEFAULT_SETTINGS: Settings = {
   showClock: true,
   rulers: true,
   sleepAfter: 30,
-  capsuleStyle: 'ada',
-  motionSet: 'r5',
+  capsuleStyle: 'graphite',
+  motionSet: 'r6',
 };
 
 export interface FindState {
