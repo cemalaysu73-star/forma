@@ -21,6 +21,7 @@ import { query, send, useUiEvent } from '../lib/bridge';
 import { Icon } from '../icons/Icon';
 import { Keys } from '../chrome/StartPage';
 import { FlowSettingsSection } from '../features/flow/SettingsSection';
+import { ImportSettingsSection } from '../features/importer/SettingsSection';
 import { Hi, PageHead } from '../lib/PageHead';
 import { SpringStyle, SPRINGS, reduced } from '../lib/motion';
 import { CapsulePicker } from '../chrome/CapsulePreview';
@@ -485,6 +486,17 @@ export function SettingsPage({ s }: { s: WindowSnapshot }) {
       ],
     },
     {
+      id: 'import',
+      title: 'Import from Chrome',
+      items: [
+        {
+          key: 'import',
+          text: 'Import from Chrome Edge Brave Chromium bookmarks favorites history search engine browser profile',
+          node: <ImportSettingsSection key="import" s={s} />,
+        },
+      ],
+    },
+    {
       id: 'privacy',
       title: 'Privacy',
       items: [
@@ -897,6 +909,14 @@ export function SettingsPage({ s }: { s: WindowSnapshot }) {
     const reduced = document.documentElement.dataset.motion === 'reduced';
     el.scrollTo({ top: Math.max(0, target.offsetTop - 24), behavior: reduced ? 'auto' : 'smooth' });
   };
+
+  // 'Import from Chrome…' in the command center opens this page and asks for that section.
+  useEffect(() => {
+    if (!s.importer.focus) return;
+    go('import');
+    void send({ type: 'importer.ack' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.importer.focus]);
 
   return (
     <div className="page settings">

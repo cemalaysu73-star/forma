@@ -442,6 +442,49 @@ export class Store {
     this.writeHistory(row);
   }
 
+  /**
+   * Merge visits from another browser (the importer). A URL already known keeps its title, takes
+   * the larger visit count and the later time, so importing twice changes nothing; a new URL is
+   * added, until the history cap is reached. Written in one transaction.
+   */
+  importHistory(rows: { url: string; title: string; visitCount: number; lastVisit: number }[]): { added: number; merged: number; capped: boolean } {
+    this.ensureHistory();
+    let added = 0;
+    let merged = 0;
+    let capped = false;
+    const touched: HRow[] = [];
+    for (const r of rows) {
+      if (!/^https?:/.test(r.url)) continue;
+      const existing = this.hist.get(r.url);
+      if (existing) {
+        const e = existing.e;
+        const count = Math.max(e.visitCount, r.visitCount);
+        const last = Math.max(e.lastVisit, r.lastVisit);
+        const title = e.title || r.title;
+        if (count === e.visitCount && last === e.lastVisit && title === e.title) continue;
+        e.visitCount = count;
+        e.lastVisit = last;
+        e.title = title;
+        existing.lcTitle = title.toLowerCase();
+        touched.push(existing);
+        merged++;
+        continue;
+      }
+      if (this.hist.size >= HISTORY_CAP) {
+        capped = true;
+        continue;
+      }
+      const e: HistoryEntry = { url: r.url, title: r.title, host: hostOf(r.url), visitCount: r.visitCount, lastVisit: r.lastVisit };
+      const row: HRow = { id: this.sealing.index('history', r.url), e, lcUrl: r.url.toLowerCase(), lcTitle: r.title.toLowerCase() };
+      this.hist.set(r.url, row);
+      touched.push(row);
+      added++;
+    }
+    for (const row of touched) this.dirtyHist.add(row);
+    this.flush();
+    return { added, merged, capped };
+  }
+
   updateTitle(url: string, title: string): void {
     if (this.histPending) {
       this.histWaiting.push(() => this.updateTitle(url, title));

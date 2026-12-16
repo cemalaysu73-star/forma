@@ -1,0 +1,43 @@
+{
+  "checksum": "00000000000000000000000000000000",
+  "version": 1,
+  "roots": {
+    "bookmark_bar": {
+      "type": "folder", "name": "Bookmarks bar", "id": "1",
+      "children": [
+        { "type": "url", "name": "Example", "url": "https://example.com/" },
+        {
+          "type": "folder", "name": "Design", "id": "10",
+          "children": [
+            { "type": "url", "name": "Awwwards", "url": "https://www.awwwards.com/" },
+            {
+              "type": "folder", "name": "Type", "id": "11",
+              "children": [{ "type": "url", "name": "Fonts", "url": "https://fonts.example/index.html" }]
+            },
+            { "type": "url", "name": "Bookmarklet", "url": "javascript:alert(1)" },
+            { "type": "url", "name": "Settings", "url": "chrome://settings" }
+          ]
+        },
+        { "type": "url", "name": "Example again", "url": "https://example.com" },
+        { "type": "url", "name": "", "url": "http://empty-name.test/page" },
+        { "type": "folder", "name": "Broken", "children": "not a list" },
+        { "type": "url", "name": "No address" }
+      ]
+    },
+    "other": {
+      "type": "folder", "name": "Other bookmarks", "id": "2",
+      "children": [
+        {
+          "type": "folder", "name": "Reading", "id": "20",
+          "children": [{ "type": "url", "name": "Article", "url": "https://news.test/a#section-2" }]
+        },
+        { "type": "url", "name": "Ftp", "url": "ftp://files.test/x" },
+        { "type": "url", "name": "Local file", "url": "file:///C:/secret.txt" }
+      ]
+    },
+    "synced": {
+      "type": "folder", "name": "Mobile bookmarks", "id": "3",
+      "children": [{ "type": "url", "name": "Phone", "url": "https://m.test/" }]
+    }
+  }
+}

@@ -9,8 +9,9 @@ import type { WindowController } from '../window';
 import { studio } from './studio';
 import { guard } from './guard';
 import { flow } from './flow';
+import { importer } from './importer';
 
-const FEATURES = { studio, guard, flow } as const;
+const FEATURES = { studio, guard, flow, importer } as const;
 type FeatureName = keyof typeof FEATURES;
 
 function owner(type: string): FeatureName | null {
@@ -42,5 +43,5 @@ export function featuresTabWired(tab: Tab, wc: WebContents): void {
 }
 
 export function featureSnapshots(w: WindowController): Pick<WindowSnapshot, FeatureName> {
-  return { studio: studio.snapshot(w), guard: guard.snapshot(w), flow: flow.snapshot(w) };
+  return { studio: studio.snapshot(w), guard: guard.snapshot(w), flow: flow.snapshot(w), importer: importer.snapshot(w) };
 }

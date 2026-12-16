@@ -601,3 +601,8 @@
 
 /* r6 row: the empty capsule's prompt is Geist, quiet (the host classes would make it mono and full ink). */
 .cap[data-row='r6'] .cap-host .cap-placeholder { font: 450 13px/1 var(--font-sans); letter-spacing: -0.004em; color: var(--island-ink-3); }
+
+/* Start page: the one-time invitation to import from another browser */
+.start-invite { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2) var(--s-3); margin-top: var(--s-5); max-width: 64ch; }
+.start-invite-text { margin: 0; flex: 1 1 28ch; color: var(--ink-3); font-size: var(--t-sm); line-height: var(--lh-sm); }
+.start-invite .btn { height: 28px; flex: none; }

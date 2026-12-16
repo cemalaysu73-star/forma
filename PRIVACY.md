@@ -25,6 +25,17 @@ All of it stays on your machine, in Electron's `userData` folder.
 
 `forma.db` encrypts the browsing data listed above with AES-256-GCM, with the key held by Windows DPAPI, the macOS Keychain or the Linux secret store. That stops another account or a copied disk from reading it; it does not stop software running as you. Where no secret store exists (some Linux setups) nothing is encrypted and Settings > Encryption says so. Details and limits: [docs/ENCRYPTION.md](docs/ENCRYPTION.md), [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
+### Import from Chrome
+
+Settings > Import from Chrome (also in the command center, and offered once on an empty start page) brings bookmarks, history and the default search engine from Chrome, Edge, Brave or Chromium on this computer.
+
+- **When anything is read.** Only when you press Import. Opening Settings lists the profile folders it finds (a directory listing, plus the profile display names from `Local State`) and checks which files exist; it does not open bookmarks, history or preferences. The start-page invitation uses a directory listing only, and only while FORMA has no favorites and you have not dismissed it. There is no background reading and no automatic import.
+- **What is read.** `Bookmarks` (JSON), `History` (SQLite: URL, title, visit count and last visit time, from the `urls` table), and from `Preferences` the default search provider's URL. Chrome's `History` file is copied, with its `-wal` file, to a private temporary folder, opened read-only there, and the copy is deleted right after. Your browser's own files are never written, moved or locked.
+- **What is kept.** Bookmarks become favorites of the current space (folders are flattened into the title; only http and https; repeats skipped; at most 5,000). History goes into FORMA's own history, encrypted like the rest: the last 90 days, newest 20,000 pages at most, merged without duplicates, and within the 50,000-entry history cap. The search engine is taken only if FORMA offers it. Favicons are not imported. Nothing is sent anywhere.
+- **Never read.** Passwords (`Login Data`), cookies, saved cards and addresses (`Web Data`), extensions, open tabs and sessions, or any encrypted file. Chrome encrypts cookies with a key bound to its own app, and FORMA does not try to open or bypass that, so you sign in to sites again. FORMA stores no passwords.
+- **Private windows** keep nothing, so Import is not available in them.
+- Setting the environment variable `FORMA_CHROME_DATA_DIR` makes FORMA look in that folder instead of the real browsers' folders (used for tests and QA with fake profiles); it is not set in normal use.
+
 ### Isolated spaces
 
 A space can be isolated: its tabs get their own cookies, storage and cache (`persist:space-<id>`), so a site signed in there does not see the cookies of the same site in other spaces, and the other way round. Tracker blocking, third-party cookie stripping, GPC, HTTPS-Only, permissions and downloads work there exactly as in other spaces. History, favicons and the saved session are shared with the rest of FORMA (encrypted as above). Isolation is not anonymity: the site still sees your IP address. Fingerprinting protection (below) applies in isolated spaces as everywhere.

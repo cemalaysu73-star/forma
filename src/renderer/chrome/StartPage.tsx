@@ -16,6 +16,8 @@ export function StartPage({ s }: { s: WindowSnapshot }) {
   const space = s.spaces.find((x) => x.id === s.activeSpaceId);
   const favorites = s.favorites.filter((f) => f.spaceId === s.activeSpaceId).slice(0, 8);
   const [recent, setRecent] = useState<HistoryEntry[]>([]);
+  /** null until the history query answered: the invitation waits for it. */
+  const [anyHistory, setAnyHistory] = useState<boolean | null>(null);
   const now = useMinute();
   const today = now.toDateString();
   const [arrive] = useState(() => arrivedOn !== today);
@@ -40,6 +42,7 @@ export function StartPage({ s }: { s: WindowSnapshot }) {
   useEffect(() => {
     if (s.privateMode) return;
     void query<HistoryEntry[]>({ type: 'history.recent', limit: 60 }).then((rows) => {
+      setAnyHistory((rows ?? []).length > 0);
       const seen = new Set<string>();
       setRecent(
         (rows ?? []).filter((r) => {
@@ -50,6 +53,9 @@ export function StartPage({ s }: { s: WindowSnapshot }) {
       );
     });
   }, [s.privateMode, s.activeSpaceId]);
+
+  // Offered once: nothing saved yet, a browser profile folder exists, and it was not dismissed.
+  const invite = !s.privateMode && !!s.importer.found && !s.importer.dismissed && s.favorites.length === 0 && anyHistory === false;
 
   const locale = navigator.language;
   const date = now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -118,6 +124,15 @@ export function StartPage({ s }: { s: WindowSnapshot }) {
           )}
         </section>
       </div>
+      {invite && (
+        <aside className="start-invite" aria-label="Import from Chrome">
+          <p className="start-invite-text">
+            {s.importer.found} is on this computer. Bring over your bookmarks and history; nothing is read until you choose.
+          </p>
+          <button type="button" className="btn btn-secondary" onClick={() => void send({ type: 'importer.open' })}>Import from Chrome</button>
+          <button type="button" className="btn btn-quiet" onClick={() => void send({ type: 'importer.dismiss' })}>Dismiss</button>
+        </aside>
+      )}
       </div>
 
       <footer className="start-hints" aria-label="Keyboard shortcuts">

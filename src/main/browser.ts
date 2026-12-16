@@ -313,6 +313,31 @@ class Browser {
     this.changedAll();
   }
 
+  /**
+   * Add favorites from another browser's bookmarks to a space, skipping addresses the space
+   * already has. The 12-favorite limit of the toggle does not apply: this is a user-started import.
+   */
+  addImportedFavorites(spaceId: string, items: { url: string; title: string }[], key: (url: string) => string): { added: number; duplicates: number } {
+    const have = new Set(this.favorites.filter((f) => f.spaceId === spaceId).map((f) => key(f.url)));
+    let added = 0;
+    let duplicates = 0;
+    for (const it of items) {
+      if (have.has(key(it.url))) {
+        duplicates++;
+        continue;
+      }
+      const fav: Favorite = { id: randomUUID(), spaceId, url: it.url, title: it.title, favicon: null };
+      this.favorites.push(fav);
+      have.add(key(it.url));
+      added++;
+    }
+    if (added) {
+      this.store.set('favorites', this.favorites);
+      this.changedAll();
+    }
+    return { added, duplicates };
+  }
+
   openFavorite(w: WindowController, id: string): void {
     const fav = this.favorites.find((f) => f.id === id);
     if (!fav) return;

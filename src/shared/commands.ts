@@ -10,9 +10,10 @@ export const MAX_FRAME = 7680;
 import { STUDIO_COMMANDS, STUDIO_QUERIES, type StudioCommand, type StudioQuery } from './features/studio';
 import { GUARD_COMMANDS, GUARD_QUERIES, type GuardCommand, type GuardQuery } from './features/guard';
 import { FLOW_COMMANDS, FLOW_QUERIES, type FlowCommand, type FlowQuery } from './features/flow';
+import { IMPORTER_COMMANDS, IMPORTER_QUERIES, type ImporterCommand, type ImporterQuery } from './features/importer';
 
-export type Command = CoreCommand | StudioCommand | GuardCommand | FlowCommand;
-export type Query = CoreQuery | StudioQuery | GuardQuery | FlowQuery;
+export type Command = CoreCommand | StudioCommand | GuardCommand | FlowCommand | ImporterCommand;
+export type Query = CoreQuery | StudioQuery | GuardQuery | FlowQuery | ImporterQuery;
 
 type CoreCommand =
   | { type: 'tab.new'; url?: string; background?: boolean; page?: InternalPage }
@@ -237,8 +238,8 @@ export function migrateSettings(settings: Settings, rev: number): { settings: Se
 }
 
 // Feature tables are merged in; a feature may never redefine a core type.
-const COMMANDS: Record<string, Shape> = { ...STUDIO_COMMANDS, ...GUARD_COMMANDS, ...FLOW_COMMANDS, ...CORE_COMMANDS };
-const QUERIES: Record<string, Shape> = { ...STUDIO_QUERIES, ...GUARD_QUERIES, ...FLOW_QUERIES, ...CORE_QUERIES };
+const COMMANDS: Record<string, Shape> = { ...STUDIO_COMMANDS, ...GUARD_COMMANDS, ...FLOW_COMMANDS, ...IMPORTER_COMMANDS, ...CORE_COMMANDS };
+const QUERIES: Record<string, Shape> = { ...STUDIO_QUERIES, ...GUARD_QUERIES, ...FLOW_QUERIES, ...IMPORTER_QUERIES, ...CORE_QUERIES };
 
 export function isCommand(v: unknown): v is Command {
   return matches(v, COMMANDS);

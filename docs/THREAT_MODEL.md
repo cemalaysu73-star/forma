@@ -130,6 +130,18 @@ Known defects in `src/shared/commands.ts`, marked `it.fails` in `tests/commands.
 | B7-T2 | Tampered release artifacts | None today: there are no releases | Signed releases and published checksums are planned (phase 8) |
 | B7-E1 | A stale engine with known vulnerabilities | Update policy defined ([RELEASE.md](RELEASE.md)) | No auto-update; users must install new builds; nothing enforces the policy yet |
 
+### B8: Another browser's profile folder (Import from Chrome)
+
+The importer (`src/main/features/importer/`) reads files written by another program, so their contents are untrusted input: a damaged profile, a profile edited by malware, or a file planted to exploit a parser. Nothing is read before the user presses Import; detection is a directory listing and `Local State` (display names only).
+
+| ID | Threat | Mitigation today | Gap |
+| --- | --- | --- | --- |
+| B8-T1 | A crafted `Bookmarks`, `Preferences` or `Local State` (huge file, deep nesting, wrong types, control characters, `javascript:` or `file:` URLs) | Size checked with `stat` before reading (32 MB, 8 MB for Local State); `JSON.parse` in a try; the walk has a depth limit (32), a node limit and a bookmark cap (5,000); every field type-checked; only http(s) URLs kept; titles stripped of control characters and truncated; unknown roots ignored. Imported favorites are plain data and open only through the normal navigation path | None known |
+| B8-T2 | A crafted `History` SQLite file (malicious schema, huge table, hostile values) | Copied first (cap 1 GB) to a private temp folder and opened read-only with `node:sqlite`; the copy is deleted in `finally`; only the `urls` columns needed are queried with fixed SQL (no file-derived SQL); row count capped in the query (20,000); values type-checked, BigInt-safe timestamps range-checked, URLs filtered and bounded; any failure is a message, not a crash | SQLite's own parser still reads an untrusted file; it runs in the main process (no sandbox). Mitigated by the user choosing the profile and the cap on size, not eliminated |
+| B8-E1 | The UI makes main read an arbitrary path | `importer.run` carries only a profile id; main re-detects profiles itself and resolves the id against that list (folder names must match `Default` or `Profile N`); the schema rejects extra keys; there is no path in any importer command | None known |
+| B8-I1 | Reading secrets by accident | The module opens only `Local State`, `Bookmarks`, `History` and `Preferences`. It never opens `Login Data`, `Cookies`, `Web Data`, `Network`, `Extensions` or `Sessions`, and does not try to decrypt Chrome's app-bound encryption | A code change could add a read; the file list is stated at the top of `chrome.ts` and in PRIVACY.md |
+| B8-D1 | A huge or locked import freezes the browser | Imports run only on the click, one at a time, in one transaction; a locked file gives a message ("close the other browser") | The import runs on the main thread (about 20,000 sealed rows); not measured on a slow disk |
+
 ## 5. Open risks
 
 These are known and accepted for pre-alpha. They are not hidden by the mitigations above.

@@ -4,6 +4,7 @@
 import type { StudioEvent, StudioSnapshot } from './features/studio';
 import type { GuardEvent, GuardSnapshot } from './features/guard';
 import type { FlowEvent, FlowSnapshot } from './features/flow';
+import type { ImporterSnapshot } from './features/importer';
 
 /** A tab is either live web content or a trusted internal page drawn by the UI. */
 export type TabKind = 'web' | 'internal';
@@ -223,6 +224,7 @@ export interface WindowSnapshot {
   studio: StudioSnapshot;
   guard: GuardSnapshot;
   flow: FlowSnapshot;
+  importer: ImporterSnapshot;
 }
 
 export interface HistoryEntry {
