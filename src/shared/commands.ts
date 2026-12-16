@@ -1,7 +1,7 @@
 // The only messages a UI surface may send to the main process.
 // Every command is validated here before main acts on it; unknown shapes are dropped.
 
-import type { InternalPage, IslandSurface, PaletteMode, Settings } from './types';
+import { DEFAULT_SETTINGS, type InternalPage, type IslandSurface, type PaletteMode, type Settings } from './types';
 import { type Shape, arrayOf, bool, id, int, isPlainObject, matches, num, object, oneOf, opt, str } from './validate';
 
 /** Bounds for a fixed viewport width on the drafting table, in CSS px. */
@@ -30,6 +30,11 @@ type CoreCommand =
   | { type: 'tab.menu'; id: string }
   | { type: 'tab.retryHttp'; id: string }
   | { type: 'tab.reopenClosed' }
+  | { type: 'tab.print'; id: string }
+  /** r6: the overlay painted the carried image (switch) or the ground (arrive). */
+  | { type: 'carry.ready'; id: number }
+  /** r6: the overlay finished the carry: main releases holder 'carry'. */
+  | { type: 'carry.done'; id: number }
   | { type: 'tab.frame'; id: string; width: number | null }
   | { type: 'tabs.closeOthers'; id: string }
   | { type: 'space.switch'; id: string }
@@ -68,6 +73,8 @@ type CoreCommand =
   | { type: 'download.cancel'; id: string }
   | { type: 'download.pause'; id: string; paused: boolean }
   | { type: 'download.clear' }
+  | { type: 'download.retry'; id: string }
+  | { type: 'download.remove'; id: string }
   | { type: 'permission.respond'; id: string; allow: boolean; remember: boolean }
   | { type: 'permission.revoke'; origin: string; permission: string }
   | { type: 'history.clear'; since: number }
@@ -109,6 +116,9 @@ const CORE_COMMANDS: Record<CoreCommand['type'], Shape> = {
   'tab.menu': { id },
   'tab.retryHttp': { id },
   'tab.reopenClosed': {},
+  'tab.print': { id },
+  'carry.ready': { id: int(0, 2 ** 31) },
+  'carry.done': { id: int(0, 2 ** 31) },
   'tab.frame': { id, width: (v) => v === null || int(MIN_FRAME, MAX_FRAME)(v) },
   'tabs.closeOthers': { id },
   'space.switch': { id },
@@ -153,6 +163,8 @@ const CORE_COMMANDS: Record<CoreCommand['type'], Shape> = {
   'download.cancel': { id },
   'download.pause': { id, paused: bool },
   'download.clear': {},
+  'download.retry': { id },
+  'download.remove': { id },
   'permission.respond': { id, allow: bool, remember: bool },
   'permission.revoke': { origin: str(512), permission: str(64) },
   'history.clear': { since: num(0, Number.MAX_SAFE_INTEGER) },
@@ -173,23 +185,42 @@ const CORE_QUERIES: Record<CoreQuery['type'], Shape> = {
   'tabs.thumbs': {},
 };
 
+/** One check per setting; used for `settings.set` patches and for settings read back from disk. */
+const SETTINGS_CHECKS: { [K in keyof Settings]: (x: unknown) => boolean } = {
+  theme: oneOf('system', 'dark', 'light'),
+  searchEngine: oneOf('duckduckgo', 'google', 'bing', 'brave', 'startpage', 'ecosia'),
+  sidebarSide: oneOf('left', 'right'),
+  sidebarWidth: num(200, 420),
+  canvasInset: oneOf(0, 6, 10),
+  density: oneOf('compact', 'default'),
+  motion: oneOf('system', 'full', 'reduced'),
+  startup: oneOf('restore', 'start'),
+  httpsFirst: bool,
+  showClock: bool,
+  rulers: bool,
+  sleepAfter: oneOf(0, 15, 30, 60, 240),
+  capsuleStyle: oneOf('graphite', 'lit', 'glass', 'ada'),
+  motionSet: oneOf('r5', 'r6'),
+};
+
 function validSettingsPatch(v: unknown): boolean {
   if (!isPlainObject(v)) return false;
-  const checks: { [K in keyof Settings]: (x: unknown) => boolean } = {
-    theme: oneOf('system', 'dark', 'light'),
-    searchEngine: oneOf('duckduckgo', 'google', 'bing', 'brave', 'startpage', 'ecosia'),
-    sidebarSide: oneOf('left', 'right'),
-    sidebarWidth: num(200, 420),
-    canvasInset: oneOf(0, 6, 10),
-    density: oneOf('compact', 'default'),
-    motion: oneOf('system', 'full', 'reduced'),
-    startup: oneOf('restore', 'start'),
-    httpsFirst: bool,
-    showClock: bool,
-    rulers: bool,
-    sleepAfter: oneOf(0, 15, 30, 60, 240),
-  };
-  return Object.entries(v).every(([k, x]) => Object.hasOwn(checks, k) && checks[k as keyof Settings](x));
+  return Object.entries(v).every(([k, x]) => Object.hasOwn(SETTINGS_CHECKS, k) && SETTINGS_CHECKS[k as keyof Settings](x));
+}
+
+/**
+ * Settings as stored on disk, made safe: unknown keys and invalid values are dropped and
+ * fall back to the defaults (an older or hand-edited profile never puts a bad value in a snapshot).
+ */
+export function sanitizeSettings(stored: unknown): Settings {
+  const out: Settings = { ...DEFAULT_SETTINGS };
+  if (!isPlainObject(stored)) return out;
+  for (const [k, x] of Object.entries(stored)) {
+    if (Object.hasOwn(SETTINGS_CHECKS, k) && SETTINGS_CHECKS[k as keyof Settings](x)) {
+      (out as unknown as Record<string, unknown>)[k] = x;
+    }
+  }
+  return out;
 }
 
 // Feature tables are merged in; a feature may never redefine a core type.

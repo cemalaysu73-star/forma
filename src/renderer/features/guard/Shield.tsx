@@ -9,6 +9,11 @@
 // query (certificate, cookies, effective protection). Every switch runs an existing guard command.
 // The encryption section states what is true in this build, read from the vault status: the
 // cookie-encryption fuse is off in development builds, and the panel says so.
+//
+// r6 (settings.motionSet): R6 springs (the width leads with a head start, then the height), the
+// sections unfold in sequence from a hinge at their top edge (each one a beat after the one above;
+// on close the bottom one folds first), the per-protection counts count up as their tile unfolds,
+// and the switches are physical: the knob squashes wide under the finger and overshoots on release.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -23,8 +28,9 @@ import { IslandSurface, type Rect } from '../../island/surface';
 import { SiteMark, capsuleLabel } from '../../island/face';
 import { displayUrl } from '../../../shared/url';
 import { smooth, clamp } from '../../island/geometry';
-import { springEasing } from '../../lib/spring';
-import { ISLAND } from '../../island/springs';
+import { appleSpring, springEasing } from '../../lib/spring';
+import { ISLAND, R6 } from '../../island/springs';
+import { isR6, onFrame, reduced } from '../../lib/motion';
 import { ConfirmButton, PERMISSION_LABEL, Segmented } from '../../pages/Settings';
 import { Glyph, type GlyphName } from './glyphs';
 
@@ -148,6 +154,7 @@ function Shield({ s, closing, onClose, onClosed }: { s: WindowSnapshot; closing:
       parent: stage,
       from: m.home,
       className: 'shield-surface',
+      r6: isR6(),
       onFrame: (x) => frame(x),
       onClosed: () => {
         sf.destroy();
@@ -280,14 +287,25 @@ function Shield({ s, closing, onClose, onClosed }: { s: WindowSnapshot; closing:
     const left = r.x + (r.w - PANEL_W) / 2;
     const panel = root.querySelector<HTMLElement>('.sh-panel');
     if (panel) panel.style.transform = `translate3d(${left}px,0,0)`;
-    for (const sec of m.sections) {
+    const r6 = sf.sp === R6;
+    m.sections.forEach((sec, i) => {
       const top = r.y + ROW + sec.off - m.scroll;
-      const v = sf.reveal(top, sec.h);
-      sec.el.style.transform = `translate3d(0,${(top - (1 - v) * 8).toFixed(2)}px,0)`;
+      let v = sf.reveal(top, sec.h);
+      if (r6) {
+        // unfold in sequence: a beat per section after the one above, from a hinge at its top edge
+        const q = smooth((p - 0.18 - Math.min(i, 6) * 0.075) / 0.42);
+        v = Math.min(v, q);
+        const deg = (1 - v) * -14;
+        sec.el.style.transformOrigin = '50% 0';
+        sec.el.style.transform = v > 0.999
+          ? `translate3d(0,${top.toFixed(2)}px,0)`
+          : `translate3d(0,${(top - (1 - v) * 10).toFixed(2)}px,0) perspective(900px) rotateX(${deg.toFixed(2)}deg)`;
+      } else sec.el.style.transform = `translate3d(0,${(top - (1 - v) * 8).toFixed(2)}px,0)`;
       const o = v * wp;
       sec.el.style.opacity = o < 0.004 ? '0' : o > 0.996 ? '1' : o.toFixed(3);
       sec.el.style.visibility = o < 0.004 ? 'hidden' : 'visible';
-    }
+      if (r6) sec.el.dataset.unfolded = v > 0.6 ? '1' : '';
+    });
 
     // the count flies: capsule count <-> the panel's big number (shared element)
     const fly = flyRef.current;
@@ -472,9 +490,43 @@ const CELL_EASE = springEasing(ISLAND.card);
 
 // ── controls in the island's hand ────────────────────────────────────────────────────────
 
+/**
+ * r6: the knob is a physical thing. Pressed, it squashes wide toward its travel (scaleX 1.28,
+ * scaleY 0.9) in 70 ms; released, it travels on a bouncy spring and overshoots its stop.
+ * Written with WAAPI on the knob's individual `scale` and `translate`, so the r5 CSS stays as is.
+ */
+const KNOB_TRAVEL = appleSpring(0.34, 0.36);
+const KNOB_EASE = springEasing(KNOB_TRAVEL);
+function knobDown(el: HTMLElement) {
+  if (!isR6() || reduced()) return;
+  const k = el.querySelector<HTMLElement>('.switch-thumb');
+  k?.animate([{ scale: '1 1' }, { scale: '1.28 0.9' }], { duration: 70, easing: 'cubic-bezier(.2,0,0,1)', fill: 'forwards' });
+}
+function knobUp(el: HTMLElement) {
+  const k = el.querySelector<HTMLElement>('.switch-thumb');
+  if (!k) return;
+  for (const a of k.getAnimations()) a.cancel();
+  if (!isR6() || reduced()) return;
+  k.animate([{ scale: '1.28 0.9' }, { scale: '1 1' }], { duration: KNOB_EASE.ms, easing: KNOB_EASE.easing });
+}
 function IslSwitch({ checked, mixed, disabled, labelledBy, onChange }: { checked: boolean; mixed?: boolean; disabled?: boolean; labelledBy: string; onChange: (v: boolean) => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const was = useRef(mixed ? 0.5 : checked ? 1 : 0);
+  // the travel itself: from where the knob was to the new stop, overshooting (r6)
+  useLayoutEffect(() => {
+    const now = mixed ? 0.5 : checked ? 1 : 0;
+    const from = was.current;
+    was.current = now;
+    const k = ref.current?.querySelector<HTMLElement>('.switch-thumb');
+    if (!k || from === now || !isR6() || reduced()) return;
+    k.animate([{ translate: `${((from - now) * 14).toFixed(1)}px 0` }, { translate: '0 0' }], { duration: KNOB_EASE.ms, easing: KNOB_EASE.easing, composite: 'add' });
+  }, [checked, mixed]);
   return (
     <button
+      ref={ref}
+      onPointerDown={(e) => knobDown(e.currentTarget)}
+      onPointerUp={(e) => knobUp(e.currentTarget)}
+      onPointerLeave={(e) => knobUp(e.currentTarget)}
       type="button"
       role="switch"
       aria-checked={mixed ? 'mixed' : checked}
@@ -543,6 +595,37 @@ function WindowControls({ maximized }: { maximized: boolean }) {
 // ── the sections ─────────────────────────────────────────────────────────────────────────
 
 const fmtN = (n: number) => n.toLocaleString('en-US');
+
+/** r6: a count that counts up from 0 the first time its tile unfolds, then follows the value. */
+const COUNT_MS = 620;
+function Up({ n }: { n: number }) {
+  const el = useRef<HTMLSpanElement>(null);
+  const done = useRef(!isR6() || reduced());
+  useLayoutEffect(() => {
+    const span = el.current;
+    if (!span) return;
+    if (done.current) {
+      span.textContent = fmtN(n);
+      return;
+    }
+    span.textContent = '0';
+    const sec = span.closest<HTMLElement>('.sh-sec');
+    let t0 = 0;
+    const stop = onFrame(() => {
+      if (!t0) {
+        if (sec && !sec.dataset.unfolded) return true; // waits for its section
+        t0 = performance.now();
+      }
+      const t = Math.min(1, (performance.now() - t0) / COUNT_MS);
+      const e = 1 - (1 - t) ** 4; // fast out, gentle landing
+      span.textContent = fmtN(Math.round(n * e));
+      if (t >= 1) done.current = true;
+      return t < 1;
+    });
+    return stop;
+  }, [n]);
+  return <span ref={el} className="sh-up">{fmtN(done.current ? n : 0)}</span>;
+}
 const date = (ms: number) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(ms));
 
 function ShieldSections({
@@ -717,14 +800,14 @@ function Protection({ s, host, live, info, exc, setSite }: { s: WindowSnapshot; 
   return (
     <Sec cls="sh-pr">
       <div className="sh-tiles">
-        <Tile id="sh-t-trk" title="Trackers and ads" scope="this site" value={!p.trackerBlocking ? 'off in Settings' : exc('trackers') ? 'allowed here' : `${fmtN(live.trackers)} blocked`}>
+        <Tile id="sh-t-trk" title="Trackers and ads" scope="this site" value={!p.trackerBlocking ? 'off in Settings' : exc('trackers') ? 'allowed here' : <><Up n={live.trackers} /> blocked</>}>
           <IslSwitch labelledBy="sh-t-trk" checked={p.trackerBlocking && !exc('trackers')} disabled={!p.trackerBlocking} onChange={(on) => setSite('trackers', !on)} />
         </Tile>
         <Tile
           id="sh-t-ck"
           title="Third-party cookies"
           scope="this site"
-          value={p.thirdPartyCookies === 'allow' ? 'allowed in Settings' : exc('cookies') ? 'allowed here' : `${fmtN(live.cookies)} blocked${info ? ` · ${info.cookieCount} stored` : ''}`}
+          value={p.thirdPartyCookies === 'allow' ? 'allowed in Settings' : exc('cookies') ? 'allowed here' : <><Up n={live.cookies} /> blocked{info ? <> · <Up n={info.cookieCount} /> stored</> : null}</>}
         >
           <IslSwitch labelledBy="sh-t-ck" checked={p.thirdPartyCookies === 'block' && !exc('cookies')} disabled={p.thirdPartyCookies === 'allow'} onChange={(on) => setSite('cookies', !on)} />
         </Tile>
@@ -761,7 +844,7 @@ function Fingerprint({ level, live, excepted, host, setSite }: { level: Fingerpr
   const eff: FingerprintLevel = excepted ? 'off' : level;
   return (
     <Sec cls="sh-fp">
-      <Lbl glyph="fp" title="Fingerprint" note={eff === 'off' ? 'not protected here' : `${fmtN(live.fingerprint)} ${live.fingerprint === 1 ? 'call' : 'calls'} randomised on this page`}>
+      <Lbl glyph="fp" title="Fingerprint" note={eff === 'off' ? 'not protected here' : <><Up n={live.fingerprint} /> {live.fingerprint === 1 ? 'call' : 'calls'} randomised on this page</>}>
         <span className="sh-seg" id="sh-fp-l">
           <Segmented value={level} options={FP_LEVELS} labelledBy="sh-fp-l" onChange={(v) => void send({ type: 'guard.set', patch: { fingerprinting: v } })} />
         </span>

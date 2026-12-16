@@ -6,7 +6,7 @@ function tab(id: string, title: string, url: string, spaceId = 's1'): TabSnapsho
   return {
     id, spaceId, kind: 'web', page: null, url, title, favicon: null, pinned: false, loading: false,
     canGoBack: false, canGoForward: false, audible: false, muted: false, sleeping: false, crashed: false,
-    error: null, security: 'secure', zoom: 1, frameWidth: null, openedAt: 0,
+    error: null, security: 'secure', zoom: 1, frameWidth: null, openedAt: 0, tone: null,
   };
 }
 

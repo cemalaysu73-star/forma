@@ -111,3 +111,19 @@
 .cap-live .cap-extras-in { pointer-events: auto; }
 
 [data-motion='reduced'] .deck-close:active { transform: none; }
+
+/* r6 (settings.motionSet): the cards in real depth (perspective set per frame on .deck-cards) */
+[data-motion-set='r6'] .deck-card { backface-visibility: hidden; }
+[data-motion-set='r6'] .deck-close:active { transform: scale(.94); transition: transform 70ms cubic-bezier(.2, 0, 0, 1); }
+[data-motion-set='r6'] .deck-close { transition: opacity 160ms linear, background-color 160ms linear, color 160ms linear, transform 380ms cubic-bezier(.3, 1.7, .4, 1); }
+[data-motion-set='r6'] .deck-tick { transition: color 160ms linear, background-color 160ms linear, transform 380ms cubic-bezier(.3, 1.7, .4, 1); }
+[data-motion-set='r6'] .deck-tick:active { transform: scale(.94); transition: transform 70ms cubic-bezier(.2, 0, 0, 1); }
+[data-motion-set='r6'] .deck-chip { transition: color 160ms linear, background-color 160ms linear, transform 380ms cubic-bezier(.3, 1.7, .4, 1); }
+[data-motion-set='r6'] .deck-chip:hover, [data-motion-set='r6'] .deck-tick:hover { transition-duration: 0s, 0s, 380ms; }
+[data-motion-set='r6'] .deck-chip:active { transform: scale(.94); transition: transform 70ms cubic-bezier(.2, 0, 0, 1); }
+[data-motion-set='r6'][data-motion='reduced'] .deck-close:active,
+[data-motion-set='r6'][data-motion='reduced'] .deck-tick:active,
+[data-motion-set='r6'][data-motion='reduced'] .deck-chip:active { transform: none; }
+/* real depth sorting: a card passing the focus cuts through it along a moving line instead of
+   swapping its z-order in one frame */
+[data-motion-set='r6'] .deck-cards { transform-style: preserve-3d; }

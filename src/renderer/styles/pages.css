@@ -865,3 +865,161 @@ mark.hi {
 .page .empty-text { color: var(--island-ink-3); }
 .page .undo-bar { border-radius: 20px; background: var(--island-body); color: var(--island-ink); box-shadow: inset 0 0 0 1px var(--island-edge), inset 0 2px 0 -1px var(--island-inner), 0 10px 30px -12px rgba(var(--island-shadow), 0.8); }
 .page .undo-text { color: var(--island-ink-2); }
+
+/* ══ r6: Settings › Appearance › Capsule (chrome/CapsulePreview.tsx) ══════════════════════
+   Each tile draws its style with that style's own tokens (the island.css blocks apply to nested
+   [data-capsule] elements), over a dark site and a light one. The capsule in a tile is the real
+   capsule's size and parts: 44 px body, mark, host, divider, count. */
+.srow[data-stack] { flex-direction: column; align-items: stretch; gap: 16px; padding-block: 16px; }
+.srow[data-stack] .srow-ctl { width: 100%; justify-content: stretch; }
+.cpv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; }
+.cpv-tile {
+  position: relative;
+  display: flex; flex-direction: column;
+  border-radius: var(--island-r-in);
+  overflow: hidden;
+  background: var(--island-body);
+  box-shadow: inset 0 0 0 1px var(--island-edge);
+  text-align: left;
+  transition: box-shadow 160ms linear, transform 340ms cubic-bezier(.25, 1.6, .45, 1);
+}
+.cpv-tile:hover { box-shadow: inset 0 0 0 1px var(--island-ink-4); transition-duration: 0s, 340ms; }
+.cpv-tile:active { transform: scale(.985); transition: transform 70ms cubic-bezier(.2, 0, 0, 1), box-shadow 0s; }
+.cpv-tile[aria-checked='true'] { box-shadow: inset 0 0 0 1px var(--island-accent), 0 0 0 1px var(--island-accent); }
+.cpv-tile:focus-visible { outline: 2px solid var(--island-accent); outline-offset: 3px; }
+[data-motion='reduced'] .cpv-tile:active { transform: none; }
+.cpv-frame { display: flex; flex-direction: column; pointer-events: none; }
+.cpv-strip { display: flex; flex-direction: column; }
+.cpv-band {
+  height: var(--island-band);
+  display: grid; place-items: center;
+  background: var(--cap-band);
+}
+.cpv-page { height: 12px; background: var(--cpv-page); }
+.cpv-strip + .cpv-strip { box-shadow: 0 -1px 0 rgba(128, 128, 128, 0.18); }
+.cpv-cap {
+  height: var(--island-h);
+  display: flex; align-items: center;
+  padding: 0 4px;
+  border-radius: var(--island-r);
+  background: var(--island-body);
+  border: 1px solid var(--island-edge);
+  box-shadow: inset 0 1px 0 var(--island-inner), inset 0 0 0 1px var(--island-rim), var(--cap-shadow);
+  color: var(--island-ink);
+  white-space: nowrap;
+}
+.cpv-site { display: flex; align-items: center; gap: 9px; padding: 0 12px 0 9px; }
+.cpv-div { width: 1px; height: 16px; margin: 0 4px; background: var(--island-edge); }
+.cpv-count { padding: 0 11px 0 9px; }
+.cpv-cap[data-row='r6'] .cpv-site { gap: 8px; padding: 0 14px 0 10px; }
+.cpv-cap[data-row='r6'] .cpv-div { height: 20px; margin: 0 7px; background: var(--island-rule); }
+.cpv-cap[data-row='r6'] .cpv-count { padding: 0 12px 0 10px; }
+.cpv-cap[data-row='r6'] .isl-count b { font-size: 12.5px; font-weight: 560; }
+.cpv-cap[data-row='r6'] .isl-mark { box-shadow: 0 0 0 1px var(--island-rule); }
+.cpv-text { display: flex; flex-direction: column; gap: 4px; padding: 12px 44px 14px 14px; box-shadow: 0 -1px 0 var(--island-rule); }
+.cpv-label { display: flex; align-items: center; gap: 8px; font: 500 13px/18px var(--font-sans); color: var(--island-ink); }
+.cpv-tag { font: 500 10.5px/1 var(--font-mono); color: var(--island-ink-3); padding: 3px 6px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--island-rule); }
+.cpv-desc { font: 450 12px/17px var(--font-sans); color: var(--island-ink-3); }
+.cpv-radio {
+  position: absolute; right: 14px; bottom: 26px;
+  width: 16px; height: 16px; border-radius: 8px;
+  box-shadow: inset 0 0 0 1.5px var(--island-ink-4);
+  transition: box-shadow 160ms linear;
+}
+.cpv-tile[aria-checked='true'] .cpv-radio { box-shadow: inset 0 0 0 5px var(--island-accent); }
+
+/* ══ r6: internal pages to the capsule's grammar ════════════════════════════════════════
+   One object: the pages sit on the desk ground under the band, and everything you touch on them
+   is island body (the same body, edge and inner top light as the capsule), with the capsule's
+   radii (22 outer, 16 groups, 12 rows, 18 pills) and its 8 px rhythm. Type: 30/36 page title,
+   15/20 section, 13/18 row label, 12/17 description, Geist Mono 11–12 for addresses, times and
+   counts. Text inks never below ink-3 (≥ 4.5:1 on body and desk in every style). */
+
+.page { background: var(--island-desk); }
+.page-inner { max-width: 736px; padding-inline: 32px; }
+.page-list { padding-top: 8px; padding-bottom: 64px; }
+
+/* title block: the stamp is a small island, no drafting ruler */
+.phead { column-gap: 16px; padding-top: 48px; padding-bottom: 24px; margin-bottom: 0; align-items: center; }
+.phead-rule { display: none; }
+.phead-stamp {
+  width: 44px; height: 44px; border-radius: 14px;
+  color: var(--island-ink-2);
+  background: var(--island-body);
+  box-shadow: inset 0 0 0 1px var(--island-edge), inset 0 2px 0 -1px var(--island-inner), inset 0 0 0 2px var(--island-rim);
+}
+.phead-text { gap: 4px; }
+.phead-addr { font: 450 11px/14px var(--font-mono); letter-spacing: 0.02em; color: var(--island-ink-3); }
+.phead-title { font: 600 30px/36px var(--font-sans); letter-spacing: -0.025em; color: var(--island-ink); }
+.phead-meta { padding-bottom: 0; font: 450 12px/16px var(--font-mono); color: var(--island-ink-3); }
+.phead[data-compact] { padding-top: 0; padding-bottom: 0; }
+.phead[data-compact] .phead-stamp { width: 36px; height: 36px; border-radius: 12px; }
+.phead[data-compact] .phead-title { font-size: 22px; line-height: 28px; letter-spacing: -0.02em; }
+
+/* the search field is a small capsule */
+.page .field {
+  height: 40px; border-radius: 20px; padding-inline: 14px 16px; gap: 10px;
+  box-shadow: inset 0 0 0 1px var(--island-edge), inset 0 2px 0 -1px var(--island-inner);
+}
+.page .field:focus-within { box-shadow: inset 0 0 0 1px var(--island-accent), 0 0 0 1px var(--island-accent); }
+.page .field input { font: 450 13px/1 var(--font-sans); }
+.page .field-count { font: 450 11px/1 var(--font-mono); }
+.settings-nav .field { height: 36px; border-radius: 18px; }
+
+/* settings: index and sheet composed as one centred block (232 + 40 + 680) */
+.settings { grid-template-columns: max(248px, calc((100% - 952px) / 2 + 232px)) minmax(0, 1fr); }
+.settings-nav { width: 248px; justify-self: end; padding: 48px 16px 24px 16px; gap: 24px; }
+.settings-body { max-width: 720px; margin: 0; padding: 40px 40px 96px 24px; }
+.nav-item { height: 34px; border-radius: 12px; padding-inline: 12px; gap: 12px; }
+.nav-ind { border-radius: 12px; }
+.nav-no { color: var(--island-ink-3); font-size: 11px; }
+.sec { padding-bottom: 40px; }
+.sec-title { margin: 0 0 8px; padding: 16px 4px 10px; font: 600 15px/20px var(--font-sans); letter-spacing: -0.012em; }
+.sec-no { color: var(--island-ink-3); font: 450 11px/1 var(--font-mono); }
+.sgroup { margin: 16px 4px 8px; font: 600 11px/14px var(--font-sans); letter-spacing: 0.06em; color: var(--island-ink-3); }
+.sgrp { border-radius: 16px; padding: 0 16px; }
+.sgrp + .sgrp, .schunk + .schunk { margin-top: 12px; }
+.sgrp .srow { min-height: 60px; padding-block: 12px; }
+.srow-desc { color: var(--island-ink-3); }
+
+/* segmented: recessed track (ground), the chosen option a raised piece of body */
+.seg { border-radius: 12px; background: var(--island-ground); padding: 3px; }
+.seg-thumb { top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 9px; background: var(--island-body-3); }
+.seg-opt { height: 28px; border-radius: 9px; padding-inline: 14px; }
+
+/* pills: 32 tall, radius 16 */
+.page .btn { height: 32px; border-radius: 16px; padding: 0 14px; }
+
+/* lists: History days and Downloads sections */
+.page .hgroup-title, .page .list-head { padding: 24px 4px 10px; font: 600 12px/16px var(--font-sans); color: var(--island-ink-2); }
+.page .hgroup-date, .page .hgroup-count, .page .list-head-count { color: var(--island-ink-3); }
+.page .hlist, .page .dl-list { border-radius: 16px; padding: 4px; }
+.page .hrow, .page .hrow-main { border-radius: 12px; }
+.page .hrow-time { color: var(--island-ink-3); }
+.page .dl-row { padding: 12px; }
+
+/* empty states: a capsule-shaped note in island body, glyph in a recessed well, copy beside it */
+.page .empty-sheet {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  column-gap: 16px; row-gap: 4px;
+  align-items: center;
+  max-width: none;
+  margin: 8px 0 0;
+  padding: 20px 24px 20px 20px;
+  border-radius: 22px;
+  background: var(--island-body);
+  box-shadow: inset 0 0 0 1px var(--island-edge), inset 0 2px 0 -1px var(--island-inner);
+  animation: fade-up 260ms var(--e-out) both;
+}
+.page .empty-frame {
+  grid-row: 1 / span 3; align-self: start;
+  width: 48px; height: 48px; margin: 0;
+  border-radius: 24px;
+  background: var(--island-ground);
+  box-shadow: inset 0 0 0 1px var(--island-rule);
+  color: var(--island-ink-2);
+}
+.page .empty-title { font: 600 14px/20px var(--font-sans); letter-spacing: -0.006em; color: var(--island-ink); }
+.page .empty-text { max-width: 60ch; font: 450 13px/19px var(--font-sans); color: var(--island-ink-3); }
+.page .empty-action { margin-top: 8px; }

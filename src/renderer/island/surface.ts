@@ -17,7 +17,7 @@ import { onFrame, reduced } from '../lib/motion';
 import { Spring } from '../lib/spring';
 import { IslandBody, ISLAND_R } from './body';
 import { IslandGeometry, clamp, smooth, revealFraction, insideFraction, type Rect, type Target } from './geometry';
-import { ISLAND } from './springs';
+import { ISLAND, R6, type IslandSprings } from './springs';
 
 export type { Rect, Target } from './geometry';
 
@@ -38,6 +38,12 @@ export interface IslandSurfaceOptions {
   onFrame?: (s: IslandSurface) => void;
   /** Called once when a close has finished (body on the capsule, at rest, or faded under reduced motion). */
   onClosed?: () => void;
+  /**
+   * r6: the body uses the R6 springs, and the height waits `heightDelay` seconds (default 0.05)
+   * so the width visibly leads.
+   */
+  r6?: boolean;
+  heightDelay?: number;
 }
 
 export class IslandSurface {
@@ -50,7 +56,9 @@ export class IslandSurface {
   private opts: IslandSurfaceOptions;
   private target: Target;
   private stop: (() => void) | null = null;
-  private fade = new Spring(1, ISLAND.fade, 0.002);
+  private fade: Spring;
+  /** The spring set this surface moves on (r5 ISLAND or R6). */
+  readonly sp: IslandSprings;
   private closedFired = false;
   private writtenClip = '';
   private writtenOpacity = '';
@@ -68,6 +76,8 @@ export class IslandSurface {
 
   constructor(opts: IslandSurfaceOptions) {
     this.opts = opts;
+    this.sp = opts.r6 ? R6 : ISLAND;
+    this.fade = new Spring(1, this.sp.fade, 0.002);
     if (opts.content) {
       // The caller renders the content (React): the body goes just before it, in the same parent.
       const host = opts.content.parentElement ?? opts.parent;
@@ -95,7 +105,7 @@ export class IslandSurface {
     this.coverEl = document.createElement('div');
     this.coverEl.className = 'isl-cover';
     this.coverBox.appendChild(this.coverEl);
-    this.geo = new IslandGeometry(opts.from);
+    this.geo = new IslandGeometry(opts.from, this.sp);
     this.target = { w: opts.from.w, h: opts.from.h };
     this.draw(); // frame 0: exactly the capsule
   }
@@ -143,10 +153,10 @@ export class IslandSurface {
       this.geo.jump(t);
       this.geo.phase = 'open';
       if (this.fade.x >= 0.999) this.fade.jump(0);
-      this.fade.to(1, ISLAND.fade);
+      this.fade.to(1, this.sp.fade);
     } else {
       this.fade.jump(1);
-      this.geo.open(target);
+      this.geo.open(target, this.opts.r6 ? (this.opts.heightDelay ?? 0.05) : 0);
     }
     this.kick();
   }
@@ -165,7 +175,7 @@ export class IslandSurface {
     }
     if (reduced()) {
       this.geo.phase = 'closing';
-      this.fade.to(0, ISLAND.fade);
+      this.fade.to(0, this.sp.fade);
     } else {
       this.geo.close();
     }

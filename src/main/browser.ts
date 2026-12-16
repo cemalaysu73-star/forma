@@ -4,25 +4,30 @@
 import { app, nativeTheme, session, type Session, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import type { Command, Query } from '../shared/commands';
+import { sanitizeSettings, type Command, type Query } from '../shared/commands';
 import { DEFAULT_SETTINGS, type Favorite, type Settings, type SpaceSnapshot } from '../shared/types';
 import { Store } from './store';
 import { Downloads } from './downloads';
 import { Permissions } from './permissions';
 import type { Tab } from './tab';
-import { WindowController, type SavedWindow } from './window';
+import { WindowController, trafficLights, type SavedWindow } from './window';
 import { UI_ORIGIN, devUrl, outDir } from './env';
 import { featureQuery, featureRun, featuresInit, featuresSession } from './features';
 import { hasUnsavedInput } from './features/flow/capture';
+import { initProxy, proxyAfterFirstWindow, proxyApplied } from './features/guard/proxy';
 import { openVault } from './features/guard/vault-electron';
 import { chromeUserAgent } from './features/guard/ua';
-import { mark, note, timed, timedAsync } from './engine/perf';
+import { count, mark, note, timed, timedAsync } from './engine/perf';
+import { lowOnMemory, tabsToSleep, type MemoryInfo } from './engine/sleep';
 import { WEB_PARTITION, spacePartition } from './engine/partition';
 
 /** History and favicon writes are coalesced for this long (and flushed on quit). */
 const WRITE_BEHIND_MS = 1000;
 
 const DEFAULT_SPACES: SpaceSnapshot[] = [{ id: 'personal', name: 'Personal', tint: 0 }];
+
+/** Spellcheck dictionaries are never downloaded (see configureWebSession). Port 1 is on Chromium's blocked list. */
+const NO_DICTIONARY_DOWNLOAD = 'http://127.0.0.1:1/';
 
 class Browser {
   store!: Store;
@@ -56,13 +61,17 @@ class Browser {
    * (`afterFirstWindow`), and the tracker engine loads asynchronously with requests held until
    * it is ready (guard/net.ts).
    */
+  /** Resolves once web sessions carry FORMA's proxy choice; page loads wait for it (tab.ts). */
+  netReady: Promise<void> = Promise.resolve();
+  netIsReady = false;
+
   async init(): Promise<void> {
     const sealing = await timedAsync('vault', () => openVault());
     note('vaultOrigin', sealing.origin);
     this.store = timed('store', () =>
       new Store(path.join(app.getPath('userData'), 'forma.db'), sealing, { lazyHistory: true, writeBehindMs: WRITE_BEHIND_MS }),
     );
-    this.settings = { ...DEFAULT_SETTINGS, ...this.store.get<Partial<Settings>>('settings', {}) };
+    this.settings = sanitizeSettings(this.store.get<unknown>('settings', {}));
     this.spaces = this.store.get('spaces', DEFAULT_SPACES);
     if (!this.spaces.length) this.spaces = DEFAULT_SPACES;
     this.favorites = this.store.get('favorites', []);
@@ -88,15 +97,22 @@ class Browser {
       cb({ cancel: !(devUrl && d.url.startsWith(`${UI_ORIGIN}/`)) && !(devUrl && d.url.startsWith(UI_ORIGIN.replace(/^http/, 'ws'))) });
     });
 
+    initProxy(this.store); // before the first web session: guard/proxy.ts
     this.webSession = session.fromPartition(WEB_PARTITION);
     timed('webSession', () => this.configureWebSession(this.webSession, false));
     timed('featuresInit', () => featuresInit());
+    // Web pages wait for FORMA's proxy choice (tab.ts, whenNetReady); windows do not.
+    this.netReady = proxyApplied(this.webSession).then(() => {
+      this.netIsReady = true;
+      mark('netReady');
+    });
     this.startSleepTimer();
   }
 
   /** Called once the first windows exist: the deferred, non-visual part of startup. */
   afterFirstWindow(): void {
     mark('afterFirstWindow');
+    proxyAfterFirstWindow(); // Windows proxy settings, off the window's path (guard/proxy.ts)
     this.markReady();
     // Decrypt history in slices without holding up input; visits recorded meanwhile wait in order.
     void this.store.loadHistoryInBackground().then(() => {
@@ -155,6 +171,11 @@ class Browser {
     ses.setUserAgent(cleanUserAgent(ses.getUserAgent()));
     this.permissions.attach(ses, privateSession);
     this.downloads.attach(ses);
+    // Spellcheck uses the OS spellchecker. For a language it lacks, Chromium would download a
+    // Hunspell dictionary from Google (measured r6: redirector.gvt1.com), an outbound connection
+    // nobody opted into: point the download at a port Chromium refuses before connecting
+    // (ERR_UNSAFE_PORT), so nothing leaves the machine and such a language simply goes unchecked.
+    ses.setSpellCheckerDictionaryDownloadURL(NO_DICTIONARY_DOWNLOAD);
     try {
       ses.setSpellCheckerLanguages(spellLanguages());
     } catch {
@@ -212,7 +233,30 @@ class Browser {
     if (!w.privateMode && normal.length === 1 && normal[0] === w) {
       this.saveNow();
       this.frozen = true;
+    } else if (!w.privateMode && !this.frozen && w.tabs.some((t) => t.kind === 'web')) {
+      // Another window stays open: remember this one so Ctrl+Shift+T can bring it back (this run
+      // only, in memory; private windows are never kept).
+      this.closedWindows.push({ saved: w.save(), at: Date.now() });
+      if (this.closedWindows.length > 5) this.closedWindows.shift();
     }
+  }
+
+  /** Normal windows closed this run while another stayed open, newest last (in memory only). */
+  private closedWindows: { saved: SavedWindow; at: number }[] = [];
+
+  lastClosedWindowAt(): number {
+    return this.closedWindows.at(-1)?.at ?? -1;
+  }
+
+  closedWindowCount(): number {
+    return this.closedWindows.length;
+  }
+
+  reopenClosedWindow(): void {
+    const last = this.closedWindows.pop();
+    if (!last) return;
+    this.createWindow({ saved: last.saved });
+    this.changedAll();
   }
 
   windowClosed(w: WindowController): void {
@@ -271,7 +315,8 @@ class Browser {
   }
 
   // ── automatic tab sleeping ───────────────────────────────────────────────
-  // Background tabs unused for `settings.sleepAfter` minutes give their renderer back.
+  // Background tabs unused for `settings.sleepAfter` minutes give their renderer back, and when
+  // the machine is short of free memory the least recently used ones go first (engine/sleep.ts).
   // Never: what is on screen, tabs playing sound, with devtools open, loading, or holding
   // typed text that was not submitted (checked in an isolated world, read-only).
   private startSleepTimer(): void {
@@ -279,24 +324,35 @@ class Browser {
   }
 
   private async sleepIdleTabs(now = Date.now()): Promise<void> {
+    let memory: MemoryInfo | null = null;
+    try {
+      const m = process.getSystemMemoryInfo();
+      memory = { total: m.total, free: m.free };
+    } catch {
+      /* not available: idle sleeping only */
+    }
     const minutes = this.settings.sleepAfter;
-    if (!minutes) return;
-    const cutoff = now - minutes * 60_000;
+    if (!minutes && !lowOnMemory(memory)) return;
     for (const w of this.windows) {
       const candidates = w.tabs.filter(
         (t) =>
-          t.kind === 'web' && !t.sleeping && !t.crashed && !t.audible && !t.loading && t.lastActiveAt < cutoff &&
+          t.kind === 'web' && !t.sleeping && !t.crashed && !t.audible && !t.loading &&
           !w.isOnScreen(t) && !!t.webContents && !t.webContents.isDevToolsOpened(),
       );
+      const ids = tabsToSleep(candidates, now, minutes, memory);
       let slept = 0;
-      for (const t of candidates) {
-        const wc = t.webContents;
-        if (!wc || (await hasUnsavedInput(wc).catch(() => true))) continue;
+      for (const id of ids) {
+        const t = candidates.find((c) => c.id === id);
+        const wc = t?.webContents;
+        if (!t || !wc || (await hasUnsavedInput(wc).catch(() => true))) continue;
         if (t.sleeping || w.isOnScreen(t)) continue; // changed while we looked
         t.sleep();
         slept++;
       }
-      if (slept) w.changed();
+      if (slept) {
+        count('tabsSlept');
+        w.changed();
+      }
     }
   }
 
@@ -352,6 +408,9 @@ class Browser {
         this.settings = { ...this.settings, ...cmd.patch };
         this.store.set('settings', this.settings);
         if (cmd.patch.theme) nativeTheme.themeSource = cmd.patch.theme;
+        if (cmd.patch.capsuleStyle && process.platform === 'darwin') {
+          for (const w of this.windows) w.window.setWindowButtonPosition(trafficLights(cmd.patch.capsuleStyle));
+        }
         return this.changedAll();
       }
       case 'window.new':
@@ -362,6 +421,8 @@ class Browser {
       case 'download.cancel': return this.downloads.cancel(cmd.id);
       case 'download.pause': return this.downloads.pause(cmd.id, cmd.paused);
       case 'download.clear': return this.downloads.clear();
+      case 'download.retry': return this.downloads.retry(cmd.id);
+      case 'download.remove': return this.downloads.remove(cmd.id);
       case 'permission.respond': return this.permissions.respond(cmd.id, cmd.allow, cmd.remember);
       case 'permission.revoke': return this.store.revokePermission(cmd.origin, cmd.permission);
       case 'history.clear': return this.store.clearHistory(cmd.since);

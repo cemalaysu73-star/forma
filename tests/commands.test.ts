@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isCommand, isQuery } from '../src/shared/commands';
+import { isCommand, isQuery, sanitizeSettings } from '../src/shared/commands';
+import { DEFAULT_SETTINGS } from '../src/shared/types';
 
 describe('isCommand: accepts valid commands', () => {
   const valid: unknown[] = [
@@ -219,5 +220,51 @@ describe('r5 island contracts', () => {
     expect(isCommand({ type: 'island.close', refocus: 'yes' })).toBe(false);
     expect(isCommand({ type: 'island.open', surface: 'deck', extra: 1 })).toBe(false);
     expect(isQuery({ type: 'tabs.thumbs', id: 'x' })).toBe(false);
+  });
+});
+
+describe('settings: round 6 try-out keys', () => {
+  const set = (patch: unknown) => isCommand({ type: 'settings.set', patch });
+  it('accepts every capsuleStyle and motionSet', () => {
+    for (const capsuleStyle of ['graphite', 'lit', 'glass', 'ada']) expect(set({ capsuleStyle })).toBe(true);
+    for (const motionSet of ['r5', 'r6']) expect(set({ motionSet })).toBe(true);
+  });
+  it('rejects other values', () => {
+    expect(set({ capsuleStyle: 'neon' })).toBe(false);
+    expect(set({ motionSet: 'r7' })).toBe(false);
+    expect(set({ motionSet: 6 })).toBe(false);
+  });
+  it('defaults keep today\'s look and motion', () => {
+    expect(DEFAULT_SETTINGS.capsuleStyle).toBe('ada');
+    expect(DEFAULT_SETTINGS.motionSet).toBe('r5');
+  });
+});
+
+describe('sanitizeSettings (settings read back from disk)', () => {
+  it('fills missing keys from the defaults', () => {
+    expect(sanitizeSettings({ theme: 'dark' })).toEqual({ ...DEFAULT_SETTINGS, theme: 'dark' });
+  });
+  it('drops invalid values and unknown keys', () => {
+    const s = sanitizeSettings({ capsuleStyle: 'neon', motionSet: 'r6', telemetry: true, sidebarWidth: 9999 });
+    expect(s.capsuleStyle).toBe('ada');
+    expect(s.motionSet).toBe('r6');
+    expect(s.sidebarWidth).toBe(DEFAULT_SETTINGS.sidebarWidth);
+    expect('telemetry' in s).toBe(false);
+  });
+  it('survives junk and prototype keys', () => {
+    expect(sanitizeSettings(null)).toEqual(DEFAULT_SETTINGS);
+    expect(sanitizeSettings('x')).toEqual(DEFAULT_SETTINGS);
+    expect(sanitizeSettings(JSON.parse('{"__proto__":{"theme":"dark"},"constructor":1}'))).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe('r6 daily-driver commands', () => {
+  it('accepts tab.print, download.retry and download.remove with an id', () => {
+    for (const type of ['tab.print', 'download.retry', 'download.remove']) {
+      expect(isCommand({ type, id: 'abc-123' })).toBe(true);
+      expect(isCommand({ type })).toBe(false);
+      expect(isCommand({ type, id: 42 })).toBe(false);
+      expect(isCommand({ type, id: 'a', extra: 1 })).toBe(false);
+    }
   });
 });

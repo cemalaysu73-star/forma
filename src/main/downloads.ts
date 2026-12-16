@@ -14,8 +14,22 @@ import { markFromInternet } from './features/guard/motw';
 interface Entry {
   id: string;
   item: DownloadItem | null;
+  /** The session it came from: a retry downloads again with the same cookies and partition. */
+  session: Session;
   snap: DownloadSnapshot;
 }
+
+/** QA runs set FORMA_DOWNLOADS_DIR so a test never writes into the real Downloads folder. */
+function downloadsDir(): string {
+  const qa = process.env.FORMA_DOWNLOADS_DIR;
+  if (qa) {
+    fs.mkdirSync(qa, { recursive: true });
+    return qa;
+  }
+  return app.getPath('downloads');
+}
+
+const retryable = (url: string) => /^https?:/i.test(url);
 
 export class Downloads {
   private entries: Entry[] = [];
@@ -23,15 +37,18 @@ export class Downloads {
 
   attach(session: Session): void {
     session.on('will-download', (_e, item) => {
-      const dir = app.getPath('downloads');
+      const dir = downloadsDir();
       const file = uniquePath(dir, sanitizeFilename(item.getFilename()));
       item.setSavePath(file);
+      const filename = path.basename(file);
       const entry: Entry = {
         id: randomUUID(),
         item,
+        session,
         snap: {
-          id: '', filename: path.basename(file), url: item.getURL(), path: file, state: 'progressing',
+          id: '', filename, url: item.getURL(), path: file, state: 'progressing',
           paused: false, received: 0, total: item.getTotalBytes(), startedAt: Date.now(),
+          danger: classifyDownload(filename), disguised: looksDoubleExtended(filename), canRetry: false,
         },
       };
       entry.snap.id = entry.id;
@@ -40,6 +57,7 @@ export class Downloads {
 
       item.on('updated', (_ev, state) => {
         entry.snap.state = state === 'interrupted' ? 'interrupted' : 'progressing';
+        entry.snap.canRetry = state === 'interrupted' && (item.canResume() || retryable(entry.snap.url));
         entry.snap.paused = item.isPaused();
         entry.snap.received = item.getReceivedBytes();
         entry.snap.total = item.getTotalBytes();
@@ -48,6 +66,7 @@ export class Downloads {
       item.once('done', (_ev, state) => {
         entry.snap.state = state;
         entry.snap.received = item.getReceivedBytes();
+        entry.snap.canRetry = state !== 'completed' && retryable(entry.snap.url);
         entry.item = null;
         if (state === 'completed') markFromInternet(file, entry.snap.url);
         if (state === 'completed' && process.platform === 'darwin') app.dock?.downloadFinished(file);
@@ -117,6 +136,31 @@ export class Downloads {
     if (paused) item.pause();
     else if (item.canResume()) item.resume();
     this.soon();
+  }
+
+  /**
+   * Start a cancelled or interrupted download again: resume it where Chromium can, otherwise
+   * download the same address again (in the session it came from) as a new entry.
+   */
+  retry(id: string): void {
+    const e = this.get(id);
+    if (!e || e.snap.state === 'completed' || e.snap.state === 'progressing') return;
+    if (e.item && e.item.canResume()) {
+      e.item.resume();
+      this.soon();
+      return;
+    }
+    if (!retryable(e.snap.url)) return;
+    this.entries = this.entries.filter((x) => x !== e);
+    e.session.downloadURL(e.snap.url);
+    browser.changedAll();
+  }
+
+  /** Take one finished entry off the list (the file stays where it is). */
+  remove(id: string): void {
+    const before = this.entries.length;
+    this.entries = this.entries.filter((e) => e.id !== id || e.snap.state === 'progressing');
+    if (this.entries.length !== before) browser.changedAll();
   }
 
   clear(): void {

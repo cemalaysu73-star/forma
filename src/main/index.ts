@@ -1,6 +1,6 @@
 // FORMA — main process entry: lifecycle, the UI protocol, IPC and global hardening.
 
-import { mark, timedAsync } from './engine/perf';
+import { count, mark, timedAsync } from './engine/perf';
 import { app, dialog, ipcMain, Menu, protocol, net, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -95,11 +95,13 @@ function wireIpc(): void {
   ipcMain.handle('forma:cmd', (e, cmd: unknown) => {
     const w = sender(e);
     if (!w || !isCommand(cmd)) return null;
+    count(`ipc ${cmd.type}`); // local counters for qa-perf (how chatty the UI is)
     return w.run(cmd) ?? null;
   });
   ipcMain.handle('forma:query', (e, q: unknown) => {
     const w = sender(e);
     if (!w || !isQuery(q)) return null;
+    count(`ipc ${q.type}`);
     return browser.query(q, w);
   });
 }

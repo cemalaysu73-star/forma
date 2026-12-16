@@ -33,7 +33,7 @@ const SEARCH_CANDIDATES = 400;
 /** kv keys that hold browsing data and are therefore sealed. Settings and spaces carry none. */
 const SEALED_KV_KEYS = new Set(['session', 'notes', 'favorites', 'guard']);
 /** Studio colour palettes (per space) are sealed too: colours picked from pages say where you were. */
-const SEALED_KV = { has: (key: string): boolean => SEALED_KV_KEYS.has(key) || key.startsWith('studio.palette.') };
+const SEALED_KV = { has: (key: string): boolean => SEALED_KV_KEYS.has(key) || key.startsWith('studio.palette.') || key === 'guard.proxy' };
 
 interface HRow {
   id: string;

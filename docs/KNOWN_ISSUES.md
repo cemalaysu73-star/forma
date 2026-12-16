@@ -60,3 +60,16 @@ Honest list of what is missing, partial or unverified. Updated by the main sessi
 - Esc and Ctrl+Shift+A were verified by the shell agent only through commands; CDP key presses do not reach main's before-input-event.
 - The first overlay open in a session could stall 1–2 frames; main now warms the overlay once after the window shows (not yet re-measured).
 - Docs such as ARCHITECTURE.md and DESIGN_SYSTEM.md still describe the sidebar shell in places.
+
+## Added r6 light (16 Dec 2026, lightness and daily driver)
+- Proxy auto-detect (WPAD) is off by default and can only be turned on with the guard preference `proxyAutoDetect`; the Settings > Connection row is requested from the pages workstream (notes/r6-light.md) and is not there yet. Offices that need WPAD cannot use FORMA until it lands. A manual proxy or setup-script address set in Windows works.
+- Spellcheck: no dictionary download (see PRIVACY.md). Languages the OS spellchecker lacks go unchecked; on Linux nothing is checked. No language picker.
+- Passwords and autofill: FORMA saves no passwords and fills no forms (Chromium autofill is not wired in Electron; nothing is stored). A password manager extension is not supported either. This is a policy until there is an opt-in, encrypted design.
+- Notifications: sites must ask (trusted prompt, answer remembered per site). The desktop toast itself was not exercised in r6 (it would appear on the owner's desktop); unpackaged on Windows the toast may show 'Electron' as the sender until an AppUserModelID is set by packaging.
+- Default browser: not offered. On Windows, becoming the default needs a registered, installed app (ProgID, Capabilities, RegisteredApplications) and the user's choice in Windows Settings; an unpackaged dev build cannot register without writing per-user handler keys for a moving exe path. Comes with packaging.
+- A link dragged onto a page does not open it (Chromium's navigate-on-drop stays off: turning it on in a WebContentsView did not navigate in a real drag, and a file dropped from the desktop must not open in a web page). Drag a link to the address field instead.
+- The unresponsive-page prompt can only be tested without CDP (Chromium ignores a hung renderer while a debugger is attached): `scripts/qa-hang.mjs`.
+- r6 carry (motionSet 'r6' only): the tab-switch image is encoded as JPEG on the main thread, about 50-60 ms at display scale 2 (20-25 ms at 1.25), once per switch.
+- The first deck open per session still costs about 70-85 ms of frame time on the overlay even after the warm-up; the deck's own GPU work (about 1 s of GPU-process CPU per open) belongs to the deck's rendering.
+- Deck thumbnails exist only for tabs captured while on screen; a tab left before it painted has none until it is shown again (the card shows its face).
+- PDF: Chromium's built-in viewer renders PDFs in the tab (measured), including its own toolbar; printing a PDF uses the viewer's print.

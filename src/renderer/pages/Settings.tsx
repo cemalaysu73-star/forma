@@ -23,6 +23,7 @@ import { Keys } from '../chrome/StartPage';
 import { FlowSettingsSection } from '../features/flow/SettingsSection';
 import { Hi, PageHead } from '../lib/PageHead';
 import { SpringStyle, SPRINGS, reduced } from '../lib/motion';
+import { CapsulePicker } from '../chrome/CapsulePreview';
 
 /** The search needle, so every row can mark what matched. */
 const Needle = createContext('');
@@ -234,16 +235,19 @@ function Row({
   desc,
   control,
   dense,
+  stack,
 }: {
   label: string;
   desc?: string;
   control: (labelId: string) => ReactNode;
   dense?: boolean;
+  /** The control takes the row's full width under the text (the capsule picker). */
+  stack?: boolean;
 }) {
   const id = useId();
   const q = useContext(Needle);
   return (
-    <div className="srow" data-dense={dense || undefined}>
+    <div className="srow" data-dense={dense || undefined} data-stack={stack || undefined}>
       <div className="srow-text">
         <span id={id} className="srow-label">
           <Hi text={label} q={q} />
@@ -358,6 +362,19 @@ export function SettingsPage({ s }: { s: WindowSnapshot }) {
       id: 'appearance',
       title: 'Appearance',
       items: [
+        {
+          key: 'Capsule',
+          text: 'Capsule style band graphite lit glass ada',
+          node: (
+            <Row
+              key="Capsule"
+              stack
+              label="Capsule"
+              desc="How the capsule at the top of the window is made. Each preview sits over a dark site and a light one."
+              control={(id) => <CapsulePicker labelledBy={id} value={st.capsuleStyle ?? 'ada'} onChange={(capsuleStyle) => set({ capsuleStyle })} />}
+            />
+          ),
+        },
         row('Theme', 'Match the system, or choose one.', (id) => (
           <Segmented<ThemePref>
             labelledBy={id}
@@ -390,6 +407,17 @@ export function SettingsPage({ s }: { s: WindowSnapshot }) {
               { value: 'system', label: 'System' },
               { value: 'full', label: 'Full' },
               { value: 'reduced', label: 'Reduced' },
+            ]}
+          />
+        )),
+        row('Motion set', 'Which set of surface animations plays: the first island’s, or the new one being tried.', (id) => (
+          <Segmented<'r5' | 'r6'>
+            labelledBy={id}
+            value={st.motionSet ?? 'r5'}
+            onChange={(motionSet) => set({ motionSet })}
+            options={[
+              { value: 'r5', label: 'First' },
+              { value: 'r6', label: 'New' },
             ]}
           />
         )),

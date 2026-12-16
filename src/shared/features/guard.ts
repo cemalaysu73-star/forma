@@ -49,6 +49,11 @@ export interface GuardPrefs {
   stripTracking: boolean;
   dohMode: DohMode;
   dohProvider: DohProviderId;
+  /**
+   * Windows only: let Chromium run proxy auto-detection (WPAD). Off by default: a manual proxy
+   * and a configuration script set in Windows are still used (main/engine/proxy.ts).
+   */
+  proxyAutoDetect: boolean;
   clearOnExit: ClearOnExit;
   /** Ask before opening a downloaded program, script or installer. */
   confirmDangerousDownloads: boolean;
@@ -67,6 +72,7 @@ export const DEFAULT_GUARD_PREFS: GuardPrefs = {
   stripTracking: true,
   dohMode: 'off',
   dohProvider: 'cloudflare',
+  proxyAutoDetect: false,
   clearOnExit: { history: false, siteData: false, cache: false },
   confirmDangerousDownloads: true,
   fingerprinting: 'standard',
@@ -109,6 +115,7 @@ export function normalizeGuardPrefs(raw: unknown): GuardPrefs {
     stripTracking: pick(raw.stripTracking, bool, d.stripTracking),
     dohMode: pick(raw.dohMode, oneOf('off', 'automatic', 'secure'), d.dohMode),
     dohProvider: pick(raw.dohProvider, oneOf(...Object.keys(DOH_PROVIDERS)), d.dohProvider),
+    proxyAutoDetect: pick(raw.proxyAutoDetect, bool, d.proxyAutoDetect),
     clearOnExit: {
       history: pick(coe.history, bool, false),
       siteData: pick(coe.siteData, bool, false),
@@ -130,6 +137,7 @@ const PATCH_CHECKS: Record<string, (v: unknown) => boolean> = {
   stripTracking: bool,
   dohMode: oneOf('off', 'automatic', 'secure'),
   dohProvider: oneOf(...Object.keys(DOH_PROVIDERS)),
+  proxyAutoDetect: bool,
   clearOnExit: object({ history: bool, siteData: bool, cache: bool }),
   confirmDangerousDownloads: bool,
   fingerprinting: oneOf('off', 'standard', 'strict'),

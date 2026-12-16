@@ -42,6 +42,12 @@ export interface TabSnapshot {
   /** Fixed viewport width in CSS px on the drafting table; null fills the table. */
   frameWidth: number | null;
   openedAt: number;
+  /**
+   * r6: the page's top colour, for the capsule's band and tint (`#rrggbb` each, null when unknown).
+   * `edge`: median of the page's top 2 px row (sampled by main); `meta`: the page's theme-color.
+   * Null for internal, sleeping and crashed tabs. Memory only.
+   */
+  tone: { edge: string | null; meta: string | null } | null;
 }
 
 export interface PeekSnapshot {
@@ -81,7 +87,15 @@ export interface DownloadSnapshot {
   received: number;
   total: number;
   startedAt: number;
+  /** Opening this file runs code (judged by its extension; see guard/dangerous.ts), or null. */
+  danger: DownloadDanger | null;
+  /** Its name hides a program behind a document extension, e.g. `invoice.pdf.exe`. */
+  disguised: boolean;
+  /** `download.retry` can start it again (cancelled or interrupted, with a web address). */
+  canRetry: boolean;
 }
+
+export type DownloadDanger = 'program' | 'script' | 'installer' | 'shortcut' | 'macro' | 'package';
 
 export type PermissionKind =
   | 'media'
@@ -129,7 +143,14 @@ export interface Settings {
   rulers: boolean;
   /** Minutes before an unused background tab sleeps; 0 = never. */
   sleepAfter: 0 | 15 | 30 | 60 | 240;
+  /** Round 6 try-out: the capsule's look. 'ada' is the r5 capsule (default until the owner picks). */
+  capsuleStyle: CapsuleStyle;
+  /** Round 6 try-out: which motion set the UI plays. 'r5' is today's (default until the owner picks). */
+  motionSet: MotionSet;
 }
+
+export type CapsuleStyle = 'graphite' | 'lit' | 'glass' | 'ada';
+export type MotionSet = 'r5' | 'r6';
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
@@ -144,6 +165,8 @@ export const DEFAULT_SETTINGS: Settings = {
   showClock: true,
   rulers: true,
   sleepAfter: 30,
+  capsuleStyle: 'ada',
+  motionSet: 'r5',
 };
 
 export interface FindState {
@@ -244,6 +267,14 @@ export type UiEvent =
    */
   | { type: 'island:close'; released: boolean }
   | { type: 'find:open' }
+  /**
+   * r6 (motionSet 'r6' only): the active tab is about to change (kind 'switch'; `image` is the old
+   * page, device-px JPEG, drawn at the page rect), or a window is opening (kind 'arrive', image null:
+   * paint the ground over the page area). Answer `carry.ready` once painted, `carry.done` when finished.
+   */
+  | { type: 'carry:start'; id: number; kind: 'switch' | 'arrive'; dir: -1 | 0 | 1; image: string | null }
+  /** r6 window opening: the active page's first painted frame (null: nothing to raise, lift the ground). */
+  | { type: 'carry:image'; id: number; image: string | null }
   | { type: 'copied'; what: 'url' | 'markdown'; /** tracking parameters left out of the copy */ cleaned?: number }
   | { type: 'toast'; text: string }
   | StudioEvent

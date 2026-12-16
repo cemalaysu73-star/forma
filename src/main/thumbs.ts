@@ -2,9 +2,11 @@
 //
 // What: the visible area of a tab's page, scaled to at most 640 px wide, JPEG quality 72, kept as a
 // data URL in this process's memory. When: the active tab when the deck opens (fresh), a tab when
-// it is switched away from, and the active tab when it finishes loading. Never written to disk,
-// never sent anywhere but the window's own trusted UI; dropped when the tab closes, cleared with
-// the window (PRIVACY.md, "Tab thumbnails").
+// it is switched away from, and the active tab when it finishes loading. Only a page on screen
+// can be captured (a detached view gives an empty image), so a tab left before it painted has no
+// thumbnail until it is shown again; the deck shows its face (mark + host) meanwhile.
+// Never written to disk, never sent anywhere but the window's own trusted UI; dropped when the tab
+// closes, cleared with the window (PRIVACY.md, "Tab thumbnails").
 
 import type { WebContents } from 'electron';
 import type { TabThumb } from '../shared/types';
@@ -24,13 +26,25 @@ interface Entry {
   at: number;
 }
 
+/** Whether a captured image has the shape of the view it came from (within 3 %). */
+export function shapeMatches(img: { width: number; height: number }, view?: { width: number; height: number }): boolean {
+  if (!view || view.width <= 0 || view.height <= 0) return true;
+  const a = img.width / img.height;
+  const b = view.width / view.height;
+  return Math.abs(a - b) / b <= 0.03;
+}
+
 export class Thumbs {
   private map = new Map<string, Entry>();
   private pending = new Map<string, Promise<void>>();
   private alive = true;
 
   /** Capture `wc` for tab `id` now. Resolves when stored (or when it could not be captured). */
-  capture(id: string, wc: WebContents | null, opts: { force?: boolean; maxW?: number } = {}): Promise<void> {
+  capture(
+    id: string,
+    wc: WebContents | null,
+    opts: { force?: boolean; maxW?: number; expect?: { width: number; height: number } } = {},
+  ): Promise<void> {
     const maxW = opts.maxW ?? THUMB_MAX_W;
     if (!this.alive || !wc || wc.isDestroyed() || wc.isCrashed()) return Promise.resolve();
     const prev = this.map.get(id);
@@ -47,6 +61,8 @@ export class Thumbs {
         if (!this.alive || !img || img.isEmpty()) return;
         const size = img.getSize();
         if (!size.width || !size.height) return;
+        // A frame whose shape is not the view's (a stale surface mid-resize) is not the page: keep the last one.
+        if (!shapeMatches(size, opts.expect)) return;
         const t = size.width > maxW ? img.resize({ width: maxW, quality: 'good' }) : img;
         const s = t.getSize();
         const url = `data:image/jpeg;base64,${t.toJPEG(THUMB_QUALITY).toString('base64')}`;

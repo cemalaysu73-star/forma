@@ -7,7 +7,7 @@
 // retarget keeps velocity, so an open during a close (or the reverse) never restarts.
 
 import { Spring } from '../lib/spring';
-import { ISLAND } from './springs';
+import { ISLAND, type IslandSprings } from './springs';
 
 export interface Rect {
   x: number;
@@ -69,13 +69,16 @@ export class IslandGeometry {
   /** Where the body rests closed: the chrome capsule's rect. */
   home: Rect;
   private gated = false;
+  /** The spring set (r5 ISLAND by default; r6 passes R6). */
+  sp: IslandSprings;
 
-  constructor(home: Rect) {
+  constructor(home: Rect, springs: IslandSprings = ISLAND) {
     this.home = { ...home };
-    this.cx = new Spring(home.x + home.w / 2, ISLAND.move, 0.02);
-    this.y = new Spring(home.y, ISLAND.move, 0.02);
-    this.w = new Spring(home.w, ISLAND.width, 0.02);
-    this.h = new Spring(home.h, ISLAND.height, 0.02);
+    this.sp = springs;
+    this.cx = new Spring(home.x + home.w / 2, springs.move, 0.02);
+    this.y = new Spring(home.y, springs.move, 0.02);
+    this.w = new Spring(home.w, springs.width, 0.02);
+    this.h = new Spring(home.h, springs.height, 0.02);
   }
 
   /** Current rect (unsnapped). */
@@ -97,30 +100,46 @@ export class IslandGeometry {
     else if (this.phase === 'closing') this.close();
   }
 
-  /** Open (or retarget while open): width leads, height grows downward. */
-  open(t: Target): void {
+  /** A height target held back while the width leads (r6), and how long it still waits (s). */
+  private pendingH: number | null = null;
+  private hWait = 0;
+
+  /**
+   * Open (or retarget while open): width leads, height grows downward. `heightDelay` (seconds,
+   * r6) holds the height until the width has a head start; only from rest on the capsule, so a
+   * retarget or a reopen during a close never waits.
+   */
+  open(t: Target, heightDelay = 0): void {
     this.gated = false;
+    const fromRest = this.phase === 'closed' && Math.abs(this.h.x - this.home.h) < 0.5 && Math.abs(this.w.x - this.home.w) < 0.5;
     this.phase = 'opening';
-    this.cx.to(t.cx ?? this.home.x + this.home.w / 2, ISLAND.move);
-    this.y.to(t.y ?? this.home.y, ISLAND.move);
-    this.w.to(t.w, ISLAND.width);
-    this.h.to(t.h, ISLAND.height);
+    this.cx.to(t.cx ?? this.home.x + this.home.w / 2, this.sp.move);
+    this.y.to(t.y ?? this.home.y, this.sp.move);
+    this.w.to(t.w, this.sp.width);
+    if (heightDelay > 0 && (fromRest || this.pendingH !== null)) {
+      if (this.pendingH === null) this.hWait = heightDelay;
+      this.pendingH = t.h;
+    } else {
+      this.pendingH = null;
+      this.h.to(t.h, this.sp.height);
+    }
   }
 
   /** Close, mirrored: the body sinks first; the width waits until it is within the gate. */
   close(): void {
     const home = this.home;
+    this.pendingH = null;
     this.phase = 'closing';
-    this.cx.to(home.x + home.w / 2, ISLAND.move);
-    this.y.to(home.y, ISLAND.move);
-    this.h.to(home.h - SINK_INSET.h, ISLAND.sink);
+    this.cx.to(home.x + home.w / 2, this.sp.move);
+    this.y.to(home.y, this.sp.move);
+    this.h.to(home.h - SINK_INSET.h, this.sp.sink);
     if (this.h.x - home.h > NARROW_GATE) {
       this.gated = true;
       // the width holds where it is (keeping any velocity it had, which dies on the sink spring)
-      this.w.to(this.w.x, ISLAND.narrow);
+      this.w.to(this.w.x, this.sp.narrow);
     } else {
       this.gated = false;
-      this.w.to(home.w - SINK_INSET.w, ISLAND.narrow);
+      this.w.to(home.w - SINK_INSET.w, this.sp.narrow);
     }
   }
 
@@ -135,9 +154,16 @@ export class IslandGeometry {
 
   /** Advance dt seconds. Returns true while anything moves. */
   step(dt: number): boolean {
+    if (this.pendingH !== null) {
+      this.hWait -= dt;
+      if (this.hWait <= 0) {
+        this.h.to(this.pendingH, this.sp.height);
+        this.pendingH = null;
+      }
+    }
     if (this.gated && this.h.x - this.home.h <= NARROW_GATE) {
       this.gated = false;
-      this.w.to(this.home.w - SINK_INSET.w, ISLAND.narrow);
+      this.w.to(this.home.w - SINK_INSET.w, this.sp.narrow);
     }
     const a = this.cx.step(dt);
     const b = this.y.step(dt);
@@ -152,7 +178,7 @@ export class IslandGeometry {
       this.phase = 'closed';
       return false;
     }
-    const moving = a || b || c || d || this.gated;
+    const moving = a || b || c || d || this.gated || this.pendingH !== null;
     if (!moving) {
       if (this.phase === 'opening') this.phase = 'open';
       else if (this.phase === 'closing') this.phase = 'closed';

@@ -138,7 +138,7 @@ try {
       w: Math.round(b.width * sf), h: Math.round(b.height * sf),
     };
   }, { W, H });
-  await send({ type: 'settings.set', patch: { theme: 'dark', motion: 'full' } });
+  await send({ type: 'settings.set', patch: { theme: 'dark', motion: 'full', ...(args.capsule ? { capsuleStyle: args.capsule } : {}), ...(args.motion ? { motionSet: args.motion } : {}) } });
   for (const url of SITES) {
     await send({ type: 'tab.new', url });
     await wait(600);

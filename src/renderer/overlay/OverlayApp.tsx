@@ -14,6 +14,8 @@ import { PeekFrame } from '../features/desk/PeekFrame';
 import { ShieldHost } from '../features/guard/Shield';
 import { FlowQrLayer } from '../features/flow/FlowLayer';
 import { listenAnchor } from '../lib/anchor';
+import { useMotionSet } from '../lib/motion';
+import { CarryLayer } from './Carry';
 
 interface PaletteState {
   mounted: boolean;
@@ -23,22 +25,13 @@ interface PaletteState {
   seq: number;
 }
 
-/** Run `f` after two painted frames: the compositor has shown what the last render drew. */
-export function afterPaint(f: () => void): () => void {
-  let a = 0;
-  let b = 0;
-  a = requestAnimationFrame(() => {
-    b = requestAnimationFrame(f);
-  });
-  return () => {
-    cancelAnimationFrame(a);
-    cancelAnimationFrame(b);
-  };
-}
+export { afterPaint } from './afterPaint';
+import { afterPaint } from './afterPaint';
 
 export function OverlayApp() {
   const s = useSnapshot();
   useAppearance(s);
+  useMotionSet(s);
   const [pal, setPal] = useState<PaletteState>({ mounted: false, mode: 'new-tab', initial: '', seq: 0 });
   const pendingRelease = useRef<null | (() => void)>(null);
   const [deck, setDeck] = useState({ mounted: false, seq: 0, closeReq: 0 });
@@ -110,6 +103,7 @@ export function OverlayApp() {
   if (!s) return null;
   return (
     <>
+      <CarryLayer s={s} />
       <PeekFrame s={s} />
       <StudioLayer s={s} />
       <ShieldHost s={s} />

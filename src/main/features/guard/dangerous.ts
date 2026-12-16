@@ -3,7 +3,9 @@
 // heuristic (see THREAT_MODEL): it catches the types that run code when opened, not malware
 // disguised as a document.
 
-export type Danger = 'program' | 'script' | 'installer' | 'shortcut' | 'macro' | 'package';
+import type { DownloadDanger } from '../../../shared/types';
+
+export type Danger = DownloadDanger;
 
 const BY_EXT: Record<string, Danger> = {};
 const add = (kind: Danger, exts: string) => {

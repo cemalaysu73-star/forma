@@ -27,6 +27,7 @@ import { vault } from './vault-electron';
 import { Fingerprint } from './fingerprint';
 import { uaProfile, type UaProfile } from './ua';
 import { cookieEncryptionState, readCookieEncryption } from './cookiecrypt';
+import { attachProxy, refreshProxy, setProxyAutoDetect } from './proxy';
 
 let ua: UaProfile | null = null;
 /** Stable Chrome's user agent and brands for this engine version (computed once). */
@@ -52,14 +53,17 @@ function ensureStarted(): void {
   // Off the startup path; net.ts holds requests that need a verdict until it is ready.
   void trackers.loadAsync(path.join(browser.assetsDir, 'guard'), path.join(app.getPath('userData'), 'guard'));
   applyResolver(guardPrefs());
+  setProxyAutoDetect(guardPrefs().proxyAutoDetect);
+  app.on('browser-window-focus', () => refreshProxy());
   onGuardPrefs((next, prev) => {
     if (next.dohMode !== prev.dohMode || next.dohProvider !== prev.dohProvider) applyResolver(next);
+    if (next.proxyAutoDetect !== prev.proxyAutoDetect) setProxyAutoDetect(next.proxyAutoDetect);
   });
   prompts.attachApp();
   registerExitClearing();
   uaNow();
   // Off the startup path: find the cookie-encryption fuse in the running Electron binary.
-  setTimeout(() => void readCookieEncryption().then(() => browser.changedAll()), 3000).unref();
+  setTimeout(() => void readCookieEncryption(process.execPath, browser.store).then(() => browser.changedAll()), 3000).unref();
 }
 
 /**
@@ -92,6 +96,7 @@ export const guard = {
     ensureStarted();
     ses.setUserAgent(uaNow().userAgent);
     net.attach(ses);
+    void attachProxy(ses);
     prompts.attachSession(ses);
     fingerprint.attach(ses);
   },

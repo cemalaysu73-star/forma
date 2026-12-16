@@ -13,6 +13,51 @@ import { clamp, copy, snap, useOrigin, usePassThrough } from './lib';
 import { capsuleFor } from '../../lib/anchor';
 import { IslandSurface, type Rect } from '../../island/surface';
 import { clamp as clampN, smooth } from '../../island/geometry';
+import { Spring } from '../../lib/spring';
+import { R6 } from '../../island/springs';
+import { isR6, onFrame, reduced } from '../../lib/motion';
+
+/**
+ * r6 (settings.motionSet): the highlight boxes glide from one element to the next on a spring
+ * (R6.glide) instead of jumping; the first box of a hover appears in place. r5: the box itself.
+ */
+function useGlide(box: Box | null): Box | null {
+  const r6 = isR6();
+  const st = useRef<{ x: Spring; y: Spring; w: Spring; h: Spring } | null>(null);
+  const stop = useRef<null | (() => void)>(null);
+  const [, force] = useState(0);
+  useLayoutEffect(() => {
+    if (!box || !r6 || reduced()) {
+      st.current = null;
+      stop.current?.();
+      stop.current = null;
+      return;
+    }
+    const g = st.current;
+    if (!g) {
+      st.current = { x: new Spring(box.x, R6.glide, 0.05), y: new Spring(box.y, R6.glide, 0.05), w: new Spring(box.w, R6.glide, 0.05), h: new Spring(box.h, R6.glide, 0.05) };
+      return;
+    }
+    g.x.to(box.x, R6.glide);
+    g.y.to(box.y, R6.glide);
+    g.w.to(box.w, R6.glide);
+    g.h.to(box.h, R6.glide);
+    if (!stop.current) {
+      stop.current = onFrame((dt) => {
+        const c = st.current;
+        if (!c) return false;
+        const m = [c.x.step(dt), c.y.step(dt), c.w.step(dt), c.h.step(dt)].some(Boolean);
+        force((n) => n + 1);
+        if (!m) stop.current = null;
+        return m;
+      });
+    }
+  }, [box?.x, box?.y, box?.w, box?.h, r6]);
+  useEffect(() => () => stop.current?.(), []);
+  const g = st.current;
+  if (!box || !g) return box;
+  return { x: g.x.x, y: g.y.x, w: Math.max(0, g.w.x), h: Math.max(0, g.h.x) };
+}
 
 
 export interface Box {
@@ -124,6 +169,7 @@ export function Inspector({ s, closing }: { s: WindowSnapshot; closing: boolean 
   const view = s.studio.view!;
   const probe = useProbe(s, true);
   const { ox, oy, result, box, locked } = probe;
+  const glided = useGlide(result ? box : null);
   const pass = usePassThrough(ox, oy);
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set());
   const props = result ? cssProps(result) : [];
@@ -193,7 +239,7 @@ export function Inspector({ s, closing }: { s: WindowSnapshot; closing: boolean 
         probe.settle();
       }}
     >
-      {result && box && <Boxes r={result} box={box} zoom={view.zoom} locked={locked} />}
+      {result && glided && <Boxes r={result} box={glided} zoom={view.zoom} locked={locked} />}
       <InspectDock
         s={s}
         r={result}
@@ -341,6 +387,7 @@ function InspectDock(props: {
       parent: stageRef.current!,
       from: home(),
       className: 'si-island',
+      r6: isR6(),
       onFrame: (x) => {
         const card = cardRef.current;
         if (!card) return;

@@ -16,6 +16,8 @@ export type ShortcutAction =
   | 'nav.forward'
   | 'nav.reload'
   | 'nav.hardReload'
+  | 'nav.source'
+  | 'page.print'
   | 'favorite.toggle'
   | 'window.new'
   | 'window.private'
@@ -65,6 +67,8 @@ export const SHORTCUTS: Shortcut[] = [
   { action: 'nav.forward', keys: 'Alt+Right', label: 'Forward', group: 'Navigation' },
   { action: 'nav.reload', keys: 'Mod+R', label: 'Reload', group: 'Navigation' },
   { action: 'nav.hardReload', keys: 'Mod+Shift+R', label: 'Reload without cache', group: 'Navigation' },
+  { action: 'nav.source', keys: 'Mod+U', label: 'View page source', group: 'Tools' },
+  { action: 'page.print', keys: 'Mod+P', label: 'Print', group: 'Tools' },
   { action: 'favorite.toggle', keys: 'Mod+D', label: 'Add to favorites', group: 'Tabs' },
   { action: 'window.new', keys: 'Mod+N', label: 'New window', group: 'Window' },
   { action: 'window.private', keys: 'Mod+Shift+N', label: 'New private window', group: 'Window' },
@@ -124,11 +128,13 @@ export function matchShortcut(input: KeyInput, mac: boolean): { action: Shortcut
   if (!mod && !input.shift && input.alt) {
     if (k === 'ArrowLeft') return { action: 'nav.back' };
     if (k === 'ArrowRight') return { action: 'nav.forward' };
+    if (k === 'd') return { action: 'palette.current' }; // Alt+D: the address, as in Chrome and Edge
     return null;
   }
   if (!mod && !input.alt) {
     if (k === 'F12') return { action: 'devtools' };
     if (k === 'F11') return { action: 'fullscreen' };
+    if (k === 'F6' && !input.shift) return { action: 'palette.current' };
     if (k === 'F5') return { action: input.shift ? 'nav.hardReload' : 'nav.reload' };
     return null;
   }
@@ -165,7 +171,11 @@ export function matchShortcut(input: KeyInput, mac: boolean): { action: Shortcut
     case 'l': return { action: 'palette.current' };
     case 'k': return { action: 'palette.command' };
     case 'w': return { action: 'tab.close' };
-    case 'Tab': return { action: 'tab.next' };
+    case 'Tab': case 'PageDown': return { action: 'tab.next' };
+    case 'PageUp': return { action: 'tab.prev' };
+    case 'F4': return { action: 'tab.close' };
+    case 'u': return { action: 'nav.source' };
+    case 'p': return { action: 'page.print' };
     case '9': return { action: 'tab.last' };
     case 'r': return { action: 'nav.reload' };
     case 'd': return { action: 'favorite.toggle' };

@@ -1,0 +1,581 @@
+{
+ "when": "2026-12-16T18:36:57.709Z",
+ "label": "r6 baseline (HEAD 221d40a, r5 island)",
+ "app": "HEAD 221d40a build (scratch copy)",
+ "electron": "45.7.0",
+ "machine": "AMD Ryzen AI 7 350 w/ Radeon 860M x16, 31 GB",
+ "firstRun": [
+  {
+   "chromeReadyMs": 1062,
+   "mainEval": 119.5,
+   "mainImported": 124.2,
+   "appReady": 211.8,
+   "vaultMs": 23.1,
+   "vaultOrigin": "new",
+   "storeMs": 50.7,
+   "webSessionMs": 4.3,
+   "featuresInitMs": 33,
+   "browserInitMs": 126.2,
+   "windowsCreated": 414.3,
+   "afterFirstWindow": 414.4,
+   "historyLoaded": 414.9,
+   "trackersReadMs": 69.8,
+   "trackersDeserializeMs": 26,
+   "trackersReady": 517.9,
+   "chromeLoaded": 651.6,
+   "firstReadyToShow": 786.9
+  },
+  {
+   "chromeReadyMs": 1036,
+   "mainEval": 129.3,
+   "mainImported": 135.8,
+   "appReady": 199.1,
+   "vaultMs": 18,
+   "vaultOrigin": "new",
+   "storeMs": 25.2,
+   "webSessionMs": 4.7,
+   "featuresInitMs": 34.5,
+   "browserInitMs": 99.3,
+   "windowsCreated": 379.3,
+   "afterFirstWindow": 379.3,
+   "historyLoaded": 380,
+   "trackersReadMs": 151.2,
+   "trackersDeserializeMs": 28.8,
+   "trackersReady": 571.8,
+   "chromeLoaded": 674.2,
+   "firstReadyToShow": 790.4
+  },
+  {
+   "chromeReadyMs": 986,
+   "mainEval": 115.9,
+   "mainImported": 121,
+   "appReady": 187.8,
+   "vaultMs": 26.5,
+   "vaultOrigin": "new",
+   "storeMs": 22.5,
+   "webSessionMs": 4.5,
+   "featuresInitMs": 27.2,
+   "browserInitMs": 96.3,
+   "windowsCreated": 354.7,
+   "afterFirstWindow": 354.8,
+   "historyLoaded": 355.3,
+   "trackersReadMs": 144.5,
+   "trackersDeserializeMs": 27.7,
+   "trackersReady": 538.8,
+   "chromeLoaded": 629.4,
+   "firstReadyToShow": 799.4
+  }
+ ],
+ "returning": [
+  {
+   "chromeReadyMs": 903,
+   "mainEval": 132.1,
+   "mainImported": 136.9,
+   "appReady": 232.8,
+   "vaultMs": 14.1,
+   "vaultOrigin": "v2",
+   "storeMs": 5.5,
+   "webSessionMs": 4.2,
+   "featuresInitMs": 6.5,
+   "browserInitMs": 44.1,
+   "windowsCreated": 363.3,
+   "afterFirstWindow": 363.3,
+   "historyLoaded": 363.9,
+   "trackersReadMs": 76.6,
+   "trackersDeserializeMs": 31.5,
+   "trackersReady": 480.8,
+   "chromeLoaded": 595.7,
+   "firstReadyToShow": 843.3
+  },
+  {
+   "chromeReadyMs": 903,
+   "mainEval": 127.7,
+   "mainImported": 132.5,
+   "appReady": 198.5,
+   "vaultMs": 15,
+   "vaultOrigin": "v2",
+   "storeMs": 7.5,
+   "webSessionMs": 5,
+   "featuresInitMs": 8.3,
+   "browserInitMs": 50.4,
+   "windowsCreated": 338.8,
+   "afterFirstWindow": 338.8,
+   "historyLoaded": 339.6,
+   "trackersReadMs": 77.1,
+   "trackersDeserializeMs": 28.8,
+   "trackersReady": 454,
+   "chromeLoaded": 585.9,
+   "firstReadyToShow": 838.8
+  },
+  {
+   "chromeReadyMs": 855,
+   "mainEval": 120.1,
+   "mainImported": 125.2,
+   "appReady": 187.6,
+   "vaultMs": 12,
+   "vaultOrigin": "v2",
+   "storeMs": 8.5,
+   "webSessionMs": 4.1,
+   "featuresInitMs": 16.8,
+   "browserInitMs": 56.1,
+   "windowsCreated": 334.8,
+   "afterFirstWindow": 334.8,
+   "historyLoaded": 335.6,
+   "trackersReadMs": 69.6,
+   "trackersDeserializeMs": 24.3,
+   "trackersReady": 437.6,
+   "chromeLoaded": 545.5,
+   "firstReadyToShow": 704.7
+  }
+ ],
+ "firstPagePaint": [
+  1595,
+  1566,
+  1219
+ ],
+ "firstRunMedian": {
+  "chromeReadyMs": 1036,
+  "mainEval": 119.5,
+  "mainImported": 124.2,
+  "appReady": 199.1,
+  "vaultMs": 23.1,
+  "vaultOrigin": null,
+  "storeMs": 25.2,
+  "webSessionMs": 4.5,
+  "featuresInitMs": 33,
+  "browserInitMs": 99.3,
+  "windowsCreated": 379.3,
+  "afterFirstWindow": 379.3,
+  "historyLoaded": 380,
+  "trackersReadMs": 144.5,
+  "trackersDeserializeMs": 27.7,
+  "trackersReady": 538.8,
+  "chromeLoaded": 651.6,
+  "firstReadyToShow": 790.4
+ },
+ "returningMedian": {
+  "chromeReadyMs": 903,
+  "mainEval": 127.7,
+  "mainImported": 132.5,
+  "appReady": 198.5,
+  "vaultMs": 14.1,
+  "vaultOrigin": null,
+  "storeMs": 7.5,
+  "webSessionMs": 4.2,
+  "featuresInitMs": 8.3,
+  "browserInitMs": 50.4,
+  "windowsCreated": 338.8,
+  "afterFirstWindow": 338.8,
+  "historyLoaded": 339.6,
+  "trackersReadMs": 76.6,
+  "trackersDeserializeMs": 28.8,
+  "trackersReady": 454,
+  "chromeLoaded": 585.9,
+  "firstReadyToShow": 838.8
+ },
+ "firstPagePaintMedianMs": 1566,
+ "memoryMB": {
+  "start": {
+   "totalWS": 542,
+   "totalPrivate": 320,
+   "processCount": 5,
+   "workingSetBy": {
+    "Browser": 163,
+    "GPU": 135,
+    "Tab:ui": 194,
+    "Utility:network.mojom.NetworkService": 49
+   },
+   "privateBy": {
+    "Browser": 127,
+    "GPU": 100,
+    "Tab:ui": 81,
+    "Utility:network.mojom.NetworkService": 13
+   },
+   "processes": {
+    "Browser": 1,
+    "GPU": 1,
+    "Tab:ui": 2,
+    "Utility:network.mojom.NetworkService": 1
+   },
+   "mainJs": {
+    "rss": 163,
+    "heapUsed": 8,
+    "heapTotal": 14,
+    "external": 45,
+    "arrayBuffers": 0
+   }
+  },
+  "tabs1": {
+   "totalWS": 772,
+   "totalPrivate": 455,
+   "processCount": 6,
+   "workingSetBy": {
+    "Browser": 178,
+    "GPU": 236,
+    "Tab:ui": 200,
+    "Tab:web": 102,
+    "Utility:network.mojom.NetworkService": 56
+   },
+   "privateBy": {
+    "Browser": 129,
+    "GPU": 200,
+    "Tab:ui": 87,
+    "Tab:web": 25,
+    "Utility:network.mojom.NetworkService": 14
+   },
+   "processes": {
+    "Browser": 1,
+    "GPU": 1,
+    "Tab:ui": 2,
+    "Tab:web": 1,
+    "Utility:network.mojom.NetworkService": 1
+   },
+   "mainJs": {
+    "rss": 178,
+    "heapUsed": 9,
+    "heapTotal": 14,
+    "external": 45,
+    "arrayBuffers": 0
+   }
+  },
+  "tabs6": {
+   "totalWS": 1851,
+   "totalPrivate": 1075,
+   "processCount": 11,
+   "workingSetBy": {
+    "Browser": 162,
+    "GPU": 528,
+    "Tab:ui": 221,
+    "Tab:web": 878,
+    "Utility:network.mojom.NetworkService": 63
+   },
+   "privateBy": {
+    "Browser": 105,
+    "GPU": 489,
+    "Tab:ui": 106,
+    "Tab:web": 357,
+    "Utility:network.mojom.NetworkService": 19
+   },
+   "processes": {
+    "Browser": 1,
+    "GPU": 1,
+    "Tab:ui": 2,
+    "Tab:web": 6,
+    "Utility:network.mojom.NetworkService": 1
+   },
+   "mainJs": {
+    "rss": 162,
+    "heapUsed": 10,
+    "heapTotal": 14,
+    "external": 9,
+    "arrayBuffers": 0
+   }
+  },
+  "tabs20": {
+   "totalWS": 5994,
+   "totalPrivate": 3464,
+   "processCount": 28,
+   "workingSetBy": {
+    "Browser": 198,
+    "GPU": 1358,
+    "Tab:other": 464,
+    "Tab:ui": 231,
+    "Tab:web": 3672,
+    "Utility:network.mojom.NetworkService": 70
+   },
+   "privateBy": {
+    "Browser": 131,
+    "GPU": 1306,
+    "Tab:other": 174,
+    "Tab:ui": 111,
+    "Tab:web": 1718,
+    "Utility:network.mojom.NetworkService": 25
+   },
+   "processes": {
+    "Browser": 1,
+    "GPU": 1,
+    "Tab:other": 3,
+    "Tab:ui": 2,
+    "Tab:web": 20,
+    "Utility:network.mojom.NetworkService": 1
+   },
+   "mainJs": {
+    "rss": 198,
+    "heapUsed": 11,
+    "heapTotal": 20,
+    "external": 9,
+    "arrayBuffers": 0
+   }
+  },
+  "afterSleep": {
+   "totalWS": 2020,
+   "totalPrivate": 1235,
+   "processCount": 10,
+   "workingSetBy": {
+    "Browser": 190,
+    "GPU": 467,
+    "Tab:other": 816,
+    "Tab:ui": 231,
+    "Tab:web": 247,
+    "Utility:network.mojom.NetworkService": 69
+   },
+   "privateBy": {
+    "Browser": 128,
+    "GPU": 420,
+    "Tab:other": 416,
+    "Tab:ui": 110,
+    "Tab:web": 137,
+    "Utility:network.mojom.NetworkService": 25
+   },
+   "processes": {
+    "Browser": 1,
+    "GPU": 1,
+    "Tab:other": 4,
+    "Tab:ui": 2,
+    "Tab:web": 1,
+    "Utility:network.mojom.NetworkService": 1
+   },
+   "mainJs": {
+    "rss": 190,
+    "heapUsed": 12,
+    "heapTotal": 20,
+    "external": 9,
+    "arrayBuffers": 0
+   }
+  }
+ },
+ "idle6": {
+  "seconds": 30,
+  "cpuSeconds": 0.844,
+  "avgPercentOfOneCore": 2.8,
+  "cpuSecondsBy": {
+   "Browser": 0.146,
+   "GPU": 0.003,
+   "Tab:ui": 0.096,
+   "Tab:web": 0.572,
+   "Utility:network.mojom.NetworkService": 0.028
+  }
+ },
+ "surfaces": {
+  "chrome": {
+   "jsHeapUsedMB": 3.9,
+   "jsHeapTotalMB": 4.4,
+   "domNodes": 99,
+   "idle": {
+    "seconds": 10,
+    "scriptMs": 0,
+    "taskMs": 1.2,
+    "layouts": 0,
+    "styleRecalcs": 0
+   }
+  },
+  "overlay": {
+   "jsHeapUsedMB": 1.8,
+   "jsHeapTotalMB": 2.3,
+   "domNodes": 8,
+   "idle": {
+    "seconds": 10,
+    "scriptMs": 0,
+    "taskMs": 1,
+    "layouts": 0,
+    "styleRecalcs": 0
+   }
+  }
+ },
+ "snapshots": {
+  "whileLoading6": 33,
+  "loadSeconds": 53,
+  "idle": 0,
+  "idleSeconds": 30,
+  "bytesWith6Tabs": 31091,
+  "bytesWithAllTabs": 137273
+ },
+ "sleepWake": {
+  "slept": true,
+  "webRenderersBefore": 2,
+  "webRenderersAsleep": 1,
+  "scrollBefore": 3000,
+  "scrollAfterWake": 3000,
+  "canGoBackAfterWake": true
+ },
+ "outSize": {
+  "totalKB": 2777,
+  "withoutMapsKB": 1618,
+  "filesKB": {
+   "main/index.js": 772,
+   "preload/page.cjs": 19,
+   "preload/ui.cjs": 1,
+   "renderer/assets/Geist-Variable-DMWlAKXs.woff2": 68,
+   "renderer/assets/GeistMono-Variable-DrzH4GvM.woff2": 70,
+   "renderer/assets/index-CBEyxJp2.css": 150,
+   "renderer/assets/index-DFkAX0g7.js": 538,
+   "renderer/index.html": 0
+  }
+ },
+ "idle6Plain": {
+  "seconds": 30,
+  "cpuSeconds": 0.141,
+  "avgPercentOfOneCore": 0.5,
+  "cpuSecondsBy": {
+   "browser": 0.031,
+   "gpu-process": 0,
+   "renderer": 0.109,
+   "utility:network.mojom.NetworkService": 0
+  },
+  "totalPrivateMB": 822,
+  "privateBy": {
+   "browser": 91,
+   "gpu-process": 323,
+   "renderer": 391,
+   "utility:network.mojom.NetworkService": 18
+  },
+  "processes": {
+   "browser": 1,
+   "gpu-process": 1,
+   "renderer": 8,
+   "utility:network.mojom.NetworkService": 1
+  }
+ },
+ "plain": {
+  "note": "Plain process, no CDP: tabs opened through the single-instance hand-off; renderer:ui = the renderers alive before the first tab.",
+  "start": {
+   "totalPrivate": 302,
+   "totalWS": 814,
+   "processCount": 5,
+   "privateBy": {
+    "browser": 125,
+    "gpu-process": 94,
+    "renderer:ui": 70,
+    "utility:network.mojom.NetworkService": 13
+   },
+   "workingSetBy": {
+    "browser": 215,
+    "gpu-process": 203,
+    "renderer:ui": 275,
+    "utility:network.mojom.NetworkService": 122
+   },
+   "processes": {
+    "browser": 1,
+    "gpu-process": 1,
+    "renderer:ui": 2,
+    "utility:network.mojom.NetworkService": 1
+   }
+  },
+  "tabs1": {
+   "totalPrivate": 467,
+   "totalWS": 1101,
+   "processCount": 6,
+   "privateBy": {
+    "browser": 123,
+    "gpu-process": 188,
+    "renderer:ui": 72,
+    "renderer:web": 69,
+    "utility:network.mojom.NetworkService": 14
+   },
+   "workingSetBy": {
+    "browser": 227,
+    "gpu-process": 298,
+    "renderer:ui": 277,
+    "renderer:web": 176,
+    "utility:network.mojom.NetworkService": 124
+   },
+   "processes": {
+    "browser": 1,
+    "gpu-process": 1,
+    "renderer:ui": 2,
+    "renderer:web": 1,
+    "utility:network.mojom.NetworkService": 1
+   }
+  },
+  "tabs6": {
+   "totalPrivate": 814,
+   "totalWS": 1979,
+   "processCount": 11,
+   "privateBy": {
+    "browser": 91,
+    "gpu-process": 321,
+    "renderer:ui": 80,
+    "renderer:web": 305,
+    "utility:network.mojom.NetworkService": 18
+   },
+   "workingSetBy": {
+    "browser": 189,
+    "gpu-process": 429,
+    "renderer:ui": 285,
+    "renderer:web": 949,
+    "utility:network.mojom.NetworkService": 128
+   },
+   "processes": {
+    "browser": 1,
+    "gpu-process": 1,
+    "renderer:ui": 2,
+    "renderer:web": 6,
+    "utility:network.mojom.NetworkService": 1
+   }
+  },
+  "idle6": {
+   "seconds": 30,
+   "cpuSeconds": 0.25,
+   "avgPercentOfOneCore": 0.8,
+   "cpuSecondsBy": {
+    "browser": 0.094,
+    "gpu-process": 0.016,
+    "renderer:ui": 0,
+    "renderer:web": 0.109,
+    "utility:network.mojom.NetworkService": 0.031
+   }
+  },
+  "tabs20": {
+   "totalPrivate": 2477,
+   "totalWS": 5578,
+   "processCount": 28,
+   "privateBy": {
+    "browser": 120,
+    "gpu-process": 595,
+    "renderer:ui": 85,
+    "renderer:web": 1653,
+    "utility:network.mojom.NetworkService": 23
+   },
+   "workingSetBy": {
+    "browser": 228,
+    "gpu-process": 725,
+    "renderer:ui": 291,
+    "renderer:web": 4200,
+    "utility:network.mojom.NetworkService": 134
+   },
+   "processes": {
+    "browser": 1,
+    "gpu-process": 1,
+    "renderer:ui": 2,
+    "renderer:web": 23,
+    "utility:network.mojom.NetworkService": 1
+   }
+  },
+  "tabs20after60s": {
+   "totalPrivate": 2353,
+   "totalWS": 5442,
+   "processCount": 28,
+   "privateBy": {
+    "browser": 121,
+    "gpu-process": 610,
+    "renderer:ui": 86,
+    "renderer:web": 1515,
+    "utility:network.mojom.NetworkService": 22
+   },
+   "workingSetBy": {
+    "browser": 228,
+    "gpu-process": 740,
+    "renderer:ui": 291,
+    "renderer:web": 4049,
+    "utility:network.mojom.NetworkService": 133
+   },
+   "processes": {
+    "browser": 1,
+    "gpu-process": 1,
+    "renderer:ui": 2,
+    "renderer:web": 23,
+    "utility:network.mojom.NetworkService": 1
+   }
+  }
+ }
+}

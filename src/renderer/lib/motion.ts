@@ -43,6 +43,28 @@ export function reduced(): boolean {
 /** Distance multiplier, as in CSS `--travel`. */
 export const travel = () => (reduced() ? 0 : 1);
 
+// ── motion set (r6 try-out) ──────────────────────────────────────────────
+
+/**
+ * Which motion pass runs: `settings.motionSet` ('r5' default, 'r6' the try-out). Mirrored on
+ * `<html data-motion-set>` so CSS can scope r6 rules (`[data-motion-set='r6'] ...`).
+ */
+export function motionSet(): 'r5' | 'r6' {
+  return document.documentElement.dataset.motionSet === 'r6' ? 'r6' : 'r5';
+}
+
+/** True when the r6 motion pass is on. */
+export const isR6 = () => motionSet() === 'r6';
+
+/** Keep `<html data-motion-set>` in step with the snapshot's setting (call once per surface). */
+export function useMotionSet(s: { settings: { motionSet?: string } } | null | undefined): void {
+  const v = s?.settings.motionSet === 'r6' ? 'r6' : 'r5';
+  useLayoutEffect(() => {
+    if (!s) return;
+    document.documentElement.dataset.motionSet = v;
+  }, [v, !!s]);
+}
+
 // ── presence ──────────────────────────────────────────────────────────────
 
 export type Presence = 'live' | 'exit';

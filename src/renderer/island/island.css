@@ -11,14 +11,26 @@
   --island-close: #c42b1c; /* Windows' own close red: platform convention */
 }
 
-[data-theme='dark'] {
+/* ── Capsule styles (r6, D1): `settings.capsuleStyle` → `data-capsule` on <html> (lib/bridge.ts →
+   chrome/tone.ts), on the chrome and the overlay alike, so a surface's frame 0 is the capsule.
+   Every block below is complete (all tokens), and each is written for the root and for a nested
+   element, so Settings can preview any style inside any other. `ada` is the r5 capsule, unchanged.
+   New tokens: --cap-band (the band), --cap-shadow (the capsule's resting shadow, chrome only),
+   --island-rim (1 px inner ring, glass's edge), --island-caution (the insecure flag's ink), and
+   --island-band (the band height: 56 for ada; 60 = 8 + 44 + 8 for the r6 styles). */
+
+/* ada, dark: near-black body on a near-black band (r5) */
+[data-theme='dark'], [data-theme='dark'] [data-capsule='ada'] {
+  --island-band: 56px;
   --island-ground: #101111;
+  --cap-band: var(--island-ground);
   --island-desk: #0c0d0d;   /* the ground under the deck */
   --island-body: #161717;   /* material */
   --island-body-2: #1f2020; /* hover inside the island */
   --island-body-3: #272828; /* press, selected row */
   --island-edge: #2e2f2f;   /* machined hairline, solid so seams never double */
   --island-inner: #222323;  /* 1 px inner light under the top edge */
+  --island-rim: transparent;
   --island-rule: #252626;
   --island-ink: #f1f1ee;
   --island-ink-2: #a9acaa;
@@ -26,20 +38,26 @@
   --island-ink-4: #5c615e;
   --island-accent: #c5d8b7;
   --island-accent-ink: #101111;
+  --island-caution: #e3c48f;
   --island-sel: rgba(197, 216, 183, 0.24);
   --island-shadow: 0, 0, 0;
   --island-shadow-a: 0.36;
   --island-scrim: 0, 0, 0;
+  --cap-shadow: 0 10px 30px -8px rgba(var(--island-shadow), calc(var(--island-shadow-a) * 0.5));
 }
 
-[data-theme='light'] {
+/* ada, light */
+[data-theme='light'], [data-theme='light'] [data-capsule='ada'] {
+  --island-band: 56px;
   --island-ground: #f7f7f4;
+  --cap-band: var(--island-ground);
   --island-desk: #ececE7;
   --island-body: #f7f7f4;   /* the ground colour: a shade under white pages, so it reads on them */
   --island-body-2: #eeeeea;
   --island-body-3: #e5e5e0;
   --island-edge: #c2c2bc;
   --island-inner: #ffffff;
+  --island-rim: transparent;
   --island-rule: #e2e2dc;
   --island-ink: #151616;
   --island-ink-2: #4a4e4b;
@@ -47,25 +65,162 @@
   --island-ink-4: #9a9d99;
   --island-accent: #476442;
   --island-accent-ink: #f7f7f4;
+  --island-caution: #80611f;
   --island-sel: rgba(71, 100, 66, 0.16);
   --island-shadow: 20, 24, 20;
   --island-shadow-a: 0.42;
   --island-scrim: 16, 17, 17;
+  --cap-shadow: 0 10px 30px -8px rgba(var(--island-shadow), calc(var(--island-shadow-a) * 0.5));
 }
+
+/* graphite, dark: a machined graphite body, clearly lighter than a darker, calmer band. The edge is
+   a lighter chamfer that catches the light, the inner top line lighter still. No glow. */
+[data-theme='dark'][data-capsule='graphite'], [data-theme='dark'] [data-capsule='graphite'],
+[data-theme='dark'][data-capsule='lit'], [data-theme='dark'] [data-capsule='lit'] {
+  --island-band: 60px;
+  --island-ground: #1c1e1f;  /* wells recessed into the body (shield tiles, segmented controls) */
+  --cap-band: #090a0a;
+  --island-desk: #0d0e0e;    /* internal pages and the deck's ground */
+  --island-body: #2a2c2e;
+  --island-body-2: #34373a;
+  --island-body-3: #3e4245;
+  --island-edge: #4a4e52;
+  --island-inner: #575c61;
+  --island-rim: transparent;
+  --island-rule: #3a3d40;
+  --island-ink: #f6f6f3;
+  --island-ink-2: #c3c6c4;
+  --island-ink-3: #a0a4a2;   /* 5.6:1 on the body */
+  --island-ink-4: #6c7174;
+  --island-accent: #c5d8b7;
+  --island-accent-ink: #101111;
+  --island-caution: #e8c995;
+  --island-sel: rgba(197, 216, 183, 0.22);
+  --island-shadow: 0, 0, 0;
+  --island-shadow-a: 0.5;
+  --island-scrim: 0, 0, 0;
+  --cap-shadow: 0 1px 1px rgba(0, 0, 0, 0.45), 0 3px 10px -2px rgba(0, 0, 0, 0.5);
+}
+
+/* graphite, light: a warm white body on a soft grey band. */
+[data-theme='light'][data-capsule='graphite'], [data-theme='light'] [data-capsule='graphite'],
+[data-theme='light'][data-capsule='lit'], [data-theme='light'] [data-capsule='lit'] {
+  --island-band: 60px;
+  --island-ground: #f0efeb;
+  --cap-band: #e2e1dc;
+  --island-desk: #f1f0ec;
+  --island-body: #fdfcfa;
+  --island-body-2: #f1f0ec;
+  --island-body-3: #e7e6e1;
+  --island-edge: #c3c1ba;
+  --island-inner: #ffffff;
+  --island-rim: transparent;
+  --island-rule: #e3e1db;
+  --island-ink: #141515;
+  --island-ink-2: #444745;
+  --island-ink-3: #5a5d5b;   /* 6.5:1 on the body */
+  --island-ink-4: #a2a5a1;
+  --island-accent: #476442;
+  --island-accent-ink: #fdfcfa;
+  --island-caution: #7a5c1c;
+  --island-sel: rgba(71, 100, 66, 0.14);
+  --island-shadow: 28, 30, 26;
+  --island-shadow-a: 0.3;
+  --island-scrim: 16, 17, 17;
+  --cap-shadow: 0 1px 2px rgba(28, 30, 26, 0.1), 0 3px 10px -2px rgba(28, 30, 26, 0.14);
+}
+
+/* lit: no band of its own. The window's top strip is the page's own top colour (--cap-tone, from
+   main), so the capsule is the one object floating over the site, as in the original Ada; it keeps
+   graphite's material, with a deeper real shadow because it now sits on the site. */
+[data-theme='dark'][data-capsule='lit'], [data-theme='dark'] [data-capsule='lit'] {
+  --cap-band: var(--cap-tone, var(--island-desk));
+  --cap-shadow: 0 1px 2px rgba(0, 0, 0, 0.34), 0 4px 14px -3px rgba(0, 0, 0, 0.42);
+}
+[data-theme='light'][data-capsule='lit'], [data-theme='light'] [data-capsule='lit'] {
+  --cap-band: var(--cap-tone, var(--island-desk));
+  --island-edge: #c9c7c0;
+  --cap-shadow: 0 1px 2px rgba(28, 30, 26, 0.12), 0 4px 14px -3px rgba(28, 30, 26, 0.2);
+}
+
+/* glass: the page's colour comes through the body (tinted by --cap-glass, calmed and made
+   contrast-safe in chrome/tone.ts), held by a strong two-line edge: a solid outer edge and a 1 px
+   inner rim, with the top light on it. Opaque on purpose: the page is a native view under the
+   chrome, so a real backdrop blur is impossible, and a see-through body would put live page text
+   under the palette's rows. The ink set follows the tint (data-tone), not the theme. The mixes
+   mirror tone.ts (GLASS_LIFT 0.14, GLASS_SINK 0.07). */
+[data-capsule='glass'][data-tone='dark'] {
+  --cap-glass-c: var(--cap-glass, #141516);
+  --island-band: 60px;
+  --cap-band: var(--cap-tone, var(--island-desk));
+  --island-desk: color-mix(in srgb, var(--cap-glass-c), #000 20%);
+  --island-ground: color-mix(in srgb, var(--cap-glass-c), #fff 6%);
+  --island-body: color-mix(in srgb, var(--cap-glass-c), #fff 14%);
+  --island-body-2: color-mix(in srgb, var(--cap-glass-c), #fff 21%);
+  --island-body-3: color-mix(in srgb, var(--cap-glass-c), #fff 28%);
+  --island-edge: color-mix(in srgb, var(--cap-glass-c), #fff 32%);
+  --island-inner: color-mix(in srgb, var(--cap-glass-c), #fff 46%);
+  --island-rim: color-mix(in srgb, var(--cap-glass-c), #fff 22%);
+  --island-rule: color-mix(in srgb, var(--cap-glass-c), #fff 24%);
+  --island-ink: #f6f6f3;
+  --island-ink-2: #c8cbc9;
+  --island-ink-3: #a3a7a5;   /* tone.ts GLASS_INK3.dark: ≥ 4.6:1 on any tint */
+  --island-ink-4: #73787a;
+  --island-accent: #c5d8b7;
+  --island-accent-ink: #101111;
+  --island-caution: #e8c995;
+  --island-sel: rgba(197, 216, 183, 0.22);
+  --island-shadow: 0, 0, 0;
+  --island-shadow-a: 0.5;
+  --island-scrim: 0, 0, 0;
+  --cap-shadow: 0 1px 2px rgba(0, 0, 0, 0.34), 0 4px 14px -3px rgba(0, 0, 0, 0.42);
+}
+[data-capsule='glass'][data-tone='light'] {
+  --cap-glass-c: var(--cap-glass, #f6f5f2);
+  --island-band: 60px;
+  --cap-band: var(--cap-tone, var(--island-desk));
+  --island-desk: color-mix(in srgb, var(--cap-glass-c), #fff 40%);
+  --island-ground: color-mix(in srgb, var(--cap-glass-c), #000 11%);
+  --island-body: color-mix(in srgb, var(--cap-glass-c), #000 7%);
+  --island-body-2: color-mix(in srgb, var(--cap-glass-c), #000 12%);
+  --island-body-3: color-mix(in srgb, var(--cap-glass-c), #000 17%);
+  --island-edge: color-mix(in srgb, var(--cap-glass-c), #000 27%);
+  --island-inner: #ffffff;
+  --island-rim: color-mix(in srgb, var(--cap-glass-c), #fff 62%);
+  --island-rule: color-mix(in srgb, var(--cap-glass-c), #000 16%);
+  --island-ink: #121313;
+  --island-ink-2: #3c3f3d;
+  --island-ink-3: #575a58;   /* tone.ts GLASS_INK3.light */
+  --island-ink-4: #8f928e;
+  --island-accent: #3f5a3b;
+  --island-accent-ink: #f7f7f4;
+  --island-caution: #6f5318;
+  --island-sel: rgba(63, 90, 59, 0.16);
+  --island-shadow: 28, 30, 26;
+  --island-shadow-a: 0.3;
+  --island-scrim: 16, 17, 17;
+  --cap-shadow: 0 1px 2px rgba(28, 30, 26, 0.12), 0 4px 14px -3px rgba(28, 30, 26, 0.2);
+}
+
+/* The address's inks, per style (inherited, so a nested preview takes its own style's values):
+   ada draws the whole host in one ink, as r5; the r6 styles draw the registrable domain strong and
+   the subdomain and path quiet. */
+[data-theme], [data-capsule='ada'] { --host-sub: var(--island-ink); --host-dom-w: 450; --host-size: 12.5px; }
+[data-capsule='graphite'], [data-capsule='lit'], [data-capsule='glass'] { --host-sub: var(--island-ink-3); --host-dom-w: 560; --host-size: 13px; }
 
 /* 9-slice body (island/body.ts) */
 .island-body { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
 .island-body i { position: absolute; left: 0; top: 0; display: block; will-change: transform; transform-origin: 0 0; }
 .island-body .b { background: var(--island-body); }
 .island-body .c { width: var(--island-r); height: var(--island-r); } /* sizes set in device px by body.ts */
-.island-body .tl { border-top-left-radius: var(--island-r); border-top: 1px solid var(--island-edge); border-left: 1px solid var(--island-edge); box-shadow: inset 0 1px 0 var(--island-inner); }
-.island-body .tr { border-top-right-radius: var(--island-r); border-top: 1px solid var(--island-edge); border-right: 1px solid var(--island-edge); box-shadow: inset 0 1px 0 var(--island-inner); }
-.island-body .bl { border-bottom-left-radius: var(--island-r); border-bottom: 1px solid var(--island-edge); border-left: 1px solid var(--island-edge); }
-.island-body .br { border-bottom-right-radius: var(--island-r); border-bottom: 1px solid var(--island-edge); border-right: 1px solid var(--island-edge); }
+.island-body .tl { border-top-left-radius: var(--island-r); border-top: 1px solid var(--island-edge); border-left: 1px solid var(--island-edge); box-shadow: inset 0 1px 0 var(--island-inner), inset 1px 0 0 var(--island-rim); }
+.island-body .tr { border-top-right-radius: var(--island-r); border-top: 1px solid var(--island-edge); border-right: 1px solid var(--island-edge); box-shadow: inset 0 1px 0 var(--island-inner), inset -1px 0 0 var(--island-rim); }
+.island-body .bl { border-bottom-left-radius: var(--island-r); border-bottom: 1px solid var(--island-edge); border-left: 1px solid var(--island-edge); box-shadow: inset 1px -1px 0 var(--island-rim); }
+.island-body .br { border-bottom-right-radius: var(--island-r); border-bottom: 1px solid var(--island-edge); border-right: 1px solid var(--island-edge); box-shadow: inset -1px -1px 0 var(--island-rim); }
 .island-body .et { width: 1px; height: var(--island-r); border-top: 1px solid var(--island-edge); box-shadow: inset 0 1px 0 var(--island-inner); }
-.island-body .eb { width: 1px; height: var(--island-r); border-bottom: 1px solid var(--island-edge); }
-.island-body .el { width: var(--island-r); height: 1px; border-left: 1px solid var(--island-edge); }
-.island-body .er { width: var(--island-r); height: 1px; border-right: 1px solid var(--island-edge); }
+.island-body .eb { width: 1px; height: var(--island-r); border-bottom: 1px solid var(--island-edge); box-shadow: inset 0 -1px 0 var(--island-rim); }
+.island-body .el { width: var(--island-r); height: 1px; border-left: 1px solid var(--island-edge); box-shadow: inset 1px 0 0 var(--island-rim); }
+.island-body .er { width: var(--island-r); height: 1px; border-right: 1px solid var(--island-edge); box-shadow: inset -1px 0 0 var(--island-rim); }
 .island-body .m { width: 1px; height: 1px; }
 .island-body .s { opacity: calc(var(--island-shadow-a) * var(--isl-sh, 1)); }
 /* The cover over the capsule (surface.ts): the body's material and its top hairline, fading in
@@ -92,7 +247,12 @@
 .isl-mark { width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 4px; overflow: hidden; background: #fff; }
 .isl-mark img { width: calc(100% - 3px); height: calc(100% - 3px); display: block; object-fit: contain; }
 .isl-mark-letter { background: var(--island-body-3); color: var(--island-ink-2); font: 600 10px/1 var(--font-sans); }
-.isl-host { font: 450 12.5px/1 var(--font-mono); letter-spacing: 0; color: var(--island-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.isl-host { font: var(--host-dom-w, 450) var(--host-size, 12.5px)/1 var(--font-mono); letter-spacing: 0; color: var(--island-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* A plain-string host (the deck's and palette's frame 0) draws like the chrome's domain; inside a
+   HostLabel the sub-domain and the path go back to the quiet weight. */
+.isl-host .sub, .isl-host .path { font-weight: 450; }
+.isl-host .sub { color: var(--host-sub, var(--island-ink)); }
+.isl-host .dom { font-weight: var(--host-dom-w, 450); }
 .isl-host .path { color: var(--island-ink-3); }
 .isl-env { font: 600 9.5px/1 var(--font-mono); letter-spacing: 0.08em; color: var(--island-ink); border: 1px solid var(--island-ink-4); padding: 3px 5px 2px; border-radius: 5px; }
 .isl-count { display: inline-flex; align-items: center; gap: 6px; color: var(--island-ink-2); }

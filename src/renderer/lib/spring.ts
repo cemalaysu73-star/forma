@@ -193,3 +193,35 @@ export function releaseVelocity(samples: { t: number; y: number }[], windowMs = 
   const dt = (last.t - first.t) / 1000;
   return dt > 0 ? (last.y - first.y) / dt : 0;
 }
+
+// ── r6: Apple's parameterisation, scroll physics ──────────────────────────────────────────
+// (notes/r6-motion.md "References": SwiftUI `Spring(duration:bounce:)`, UIScrollView.)
+
+/**
+ * A spring from a perceptual duration (seconds, about its settling time) and a bounce (-1..1;
+ * 0 = critically damped, 0.15 brisk, 0.3 noticeably bouncy), mass 1. Apple's own conversion
+ * (WWDC23 "Animate with springs", corrected as Apple's Spring docs confirm:
+ * Spring(duration: 0.5, bounce: 0.3) = stiffness 157.9, damping 17.6): damping ratio = 1 − bounce.
+ */
+export function appleSpring(duration: number, bounce = 0): SpringParams {
+  const stiffness = (2 * Math.PI / duration) ** 2;
+  const damping = bounce >= 0 ? (4 * Math.PI * (1 - bounce)) / duration : (4 * Math.PI) / (duration * (1 + bounce));
+  return { stiffness, damping };
+}
+
+/**
+ * UIScrollView's rubber band: how far content moves when dragged `over` px past its end, for a
+ * viewport of `dim` px. f(x) = (1 − 1 / (x·c/d + 1))·d, c = 0.55. Never stops dead, never exceeds d.
+ */
+export function rubberBand(over: number, dim: number, c = 0.55): number {
+  if (over <= 0 || dim <= 0) return 0;
+  return (1 - 1 / ((over * c) / dim + 1)) * dim;
+}
+
+/** UIScrollView's deceleration rates, per millisecond. */
+export const DECELERATION = { normal: 0.998, fast: 0.99 } as const;
+
+/** Where a flick released at `v` units/s comes to rest under deceleration `rate` (per ms). */
+export function projectDistance(v: number, rate: number = DECELERATION.normal): number {
+  return ((v / 1000) * rate) / (1 - rate);
+}

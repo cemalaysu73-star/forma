@@ -266,3 +266,10 @@ p.si-fine { margin: var(--s-2) 0 0; }
 .sh-pname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-pstate { font-size: 11px; color: var(--island-ink-3); }
 .sh-pstate[data-allow] { color: var(--island-ink-2); }
+
+/* r6 (settings.motionSet): the knob's travel and squash are WAAPI springs (Shield.tsx IslSwitch);
+   the CSS only snaps it to its stop and fades the colours */
+[data-motion-set='r6'] .shield-root .switch .switch-thumb { transition: background-color 160ms var(--e-standard); }
+[data-motion-set='r6'] .shield-root .switch:active { filter: none; }
+[data-motion-set='r6'] .shield-root .sh-sec { backface-visibility: hidden; }
+[data-motion-set='r6'] .shield-root .sh-up { font-variant-numeric: tabular-nums; }

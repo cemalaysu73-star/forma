@@ -20,11 +20,13 @@ import { ISLAND_R } from '../island/body';
 import { ISLAND } from '../island/springs';
 import { Tick } from '../lib/Tick';
 import { Mark } from '../icons/Icon';
-import { SiteMark, capsuleLabel } from '../island/face';
+import { SiteMark, HostLabel, capsuleLabel } from '../island/face';
 import { FindBar } from './FindBar';
 import { EnvBadge } from '../features/flow/EnvBadge';
 import { StudioDock } from '../features/studio/StudioDock';
 import { useAnchorPublisher } from '../lib/anchor';
+import { CapsuleMotion } from '../island/capsuleMotion';
+import { DirSwap, MarkSwap, useSwitchDir } from '../island/swap';
 
 const CAP_H = 44;
 /** The middle slot never grows past this; longer addresses fade at their end. */
@@ -110,6 +112,12 @@ export function Capsule({ s, pageRef, hidden }: {
   const springs = useRef({ w: new Spring(0, ISLAND.width, 0.25), slot: new Spring(0, ISLAND.width, 0.25) });
   const load = useRef({ p: 0, o: 0, t0: 0, end: 0, on: false });
   const running = useRef<(() => void) | null>(null);
+  // r6 motion set (D2's island/capsuleMotion.ts): arrival, load-line physics, the settle breath.
+  const cm = useRef(new CapsuleMotion()).current;
+  const r6m = s.settings.motionSet === 'r6';
+  const r6mRef = useRef(r6m);
+  r6mRef.current = r6m;
+  const dir = useSwitchDir(s);
 
   const frame = useCallback((dt: number): boolean => {
     const band = bandRef.current, cap = capRef.current, row = rowRef.current, slot = slotRef.current, b = bodyRef.current;
@@ -125,6 +133,8 @@ export function Capsule({ s, pageRef, hidden }: {
       if (slot.hasAttribute('data-over') !== full > HOST_MAX) slot.toggleAttribute('data-over', full > HOST_MAX);
     }
     let moving = sp.slot.step(dt);
+    const m6 = r6mRef.current;
+    if (m6) moving = cm.step(dt, reduced()) || moving;
     slot.style.width = `${Math.round(sp.slot.x)}px`;
     // The row's natural width at this slot width is the capsule's width: the body follows it.
     const natural = row.offsetWidth;
@@ -132,7 +142,7 @@ export function Capsule({ s, pageRef, hidden }: {
     if (sp.w.x === 0 || reduced()) sp.w.jump(natural);
     moving = sp.w.step(dt) || moving;
     const W = band.clientWidth;
-    const w = Math.round(sp.w.x);
+    const w = Math.round(m6 ? cm.width(sp.w.x) : sp.w.x);
     const x = Math.round((W - w) / 2);
     const y = Math.round((band.clientHeight - CAP_H) / 2);
     b.style.transform = `translate(${x}px, ${y}px)`;
@@ -140,6 +150,10 @@ export function Capsule({ s, pageRef, hidden }: {
     cap.style.transform = `translate(${x}px, ${y}px)`;
     cap.style.width = `${w}px`;
     row.style.transform = `translateX(${Math.round((w - natural) / 2)}px)`;
+    if (m6) {
+      cm.applyRow(x + Math.round((w - natural) / 2), x, w);
+      cm.applyStage(band);
+    }
 
     // Load hairline along the bottom inner edge: eases in, crawls, completes, then fades.
     const l = load.current, bar = loadRef.current;
@@ -158,8 +172,21 @@ export function Capsule({ s, pageRef, hidden }: {
         moving = true;
       }
       const x0 = x + ISLAND_R, x1 = x + w - ISLAND_R;
-      bar.style.transform = `translate(${x0}px, ${y + CAP_H - 3}px) scaleX(${Math.max(0, (x1 - x0) * l.p).toFixed(1)})`;
-      bar.style.opacity = l.o.toFixed(3);
+      if (bar.dataset.row === 'r6') {
+        // r6: a 2-device-px line with a rounded head, clipped to a track along the bottom inner
+        // edge; the bar slides inside the track (transform only), so its head stays round.
+        const track = Math.max(0, x1 - x0);
+        const h = bar.offsetHeight || 2;
+        bar.style.width = `${track}px`;
+        bar.style.transform = `translate(${x0}px, ${y + CAP_H - 2 - h}px)`;
+        const head = bar.firstElementChild as HTMLElement | null;
+        const p = m6 ? cm.load.x : l.p;
+        if (head) head.style.transform = `translateX(${((p - 1) * track).toFixed(1)}px)`;
+      } else {
+        bar.style.width = '';
+        bar.style.transform = `translate(${x0}px, ${y + CAP_H - 3}px) scaleX(${Math.max(0, (x1 - x0) * l.p).toFixed(1)})`;
+      }
+      bar.style.opacity = (m6 ? cm.load.opacity : l.o).toFixed(3);
     }
     if (!moving) {
       running.current = null;
@@ -173,6 +200,13 @@ export function Capsule({ s, pageRef, hidden }: {
     running.current = onFrame(frame);
   }, [frame]);
   useEffect(() => () => running.current?.(), []);
+  // r6: once, after the first layout (the window opening), the body draws out and the row resolves.
+  useLayoutEffect(() => {
+    if (r6mRef.current) {
+      cm.arrive(rowRef.current, reduced());
+      kick();
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Any change of content restarts the loop; the frame retargets the slot to it.
   const content = finding && web ? 'find' : `${tab?.id}|${tab?.kind}|${web?.url ?? tab?.page ?? ''}|${copied?.n ?? ''}|${s.privateMode}`;
@@ -193,8 +227,13 @@ export function Capsule({ s, pageRef, hidden }: {
   const loading = !!web?.loading;
   useEffect(() => {
     const l = load.current;
-    if (loading && !l.on) Object.assign(l, { on: true, t0: performance.now(), p: 0, o: reduced() ? 1 : 0 });
-    else if (!loading && l.on) Object.assign(l, { on: false, end: performance.now() });
+    if (loading && !l.on) {
+      Object.assign(l, { on: true, t0: performance.now(), p: 0, o: reduced() ? 1 : 0 });
+      cm.loadStart();
+    } else if (!loading && l.on) {
+      Object.assign(l, { on: false, end: performance.now() });
+      cm.loadEnd();
+    }
     kick();
   }, [loading, tab?.id, kick]);
   // A different tab is not "finishing": it simply has no bar.
@@ -202,7 +241,10 @@ export function Capsule({ s, pageRef, hidden }: {
   useEffect(() => {
     if (lastTab.current !== tab?.id) {
       lastTab.current = tab?.id;
-      if (!loading) Object.assign(load.current, { on: false, o: 0, p: 0 });
+      if (!loading) {
+        Object.assign(load.current, { on: false, o: 0, p: 0 });
+        cm.loadReset();
+      }
       kick();
     }
   }, [tab?.id, loading, kick]);
@@ -220,12 +262,13 @@ export function Capsule({ s, pageRef, hidden }: {
   const dl = s.downloads.filter((d) => d.state === 'progressing');
   const dlProgress = dl.length ? dl.reduce((a, d) => a + (d.total ? d.received / d.total : 0), 0) / dl.length : 0;
   const island = s.ui.island;
+  const r6 = (s.settings.capsuleStyle ?? 'ada') !== 'ada';
 
   return (
     <div className="cap-stage" ref={bandRef}>
       <div className="cap-body" ref={bodyRef} aria-hidden />
-      <i className="cap-load" ref={loadRef} aria-hidden />
-      <div className="cap" ref={capRef} role="toolbar" aria-label="Browser controls" data-private={s.privateMode || undefined}>
+      <i className="cap-load" ref={loadRef} data-row={r6 || r6m ? 'r6' : 'r5'} aria-hidden>{(r6 || r6m) && <i className="cap-load-bar" />}</i>
+      <div className="cap" ref={capRef} role="toolbar" aria-label="Browser controls" data-private={s.privateMode || undefined} data-row={r6 ? 'r6' : 'r5'}>
         <div className="cap-row" ref={rowRef}>
           {/* Studio's grip and satellites (C): the satellites slide out to the left of the capsule. */}
           <div className="cap-dock">
@@ -245,7 +288,7 @@ export function Capsule({ s, pageRef, hidden }: {
                 <Glyph name="stop" />
               </button>
             ) : (
-              <button className="cap-ctl isl-ctl" aria-label="Reload" title={tip('Reload', 'nav.reload')} disabled={!web}
+              <button className="cap-ctl cap-reload isl-ctl" aria-label="Reload" title={tip('Reload', 'nav.reload')} disabled={!web}
                 onClick={() => web && void send({ type: 'tab.reload', id: web.id })}>
                 <Glyph name="reload" />
               </button>
@@ -257,7 +300,7 @@ export function Capsule({ s, pageRef, hidden }: {
               {finding && web ? (
                 <FindBar s={s} onClose={() => setFinding(false)} />
               ) : (
-                <SiteButton s={s} tab={tab} copied={copied} />
+                <SiteButton s={s} tab={tab} copied={copied} r6m={r6m} dir={dir} />
               )}
             </div>
           </div>
@@ -333,7 +376,14 @@ export function Capsule({ s, pageRef, hidden }: {
  * becomes the field in place, drawn by the overlay). When the site changes, the old address
  * leaves upward as the new one arrives from below, inside the slot's springing width.
  */
-function SiteButton({ s, tab, copied }: { s: WindowSnapshot; tab: TabSnapshot | null; copied: { n: number; cleaned: number } | null }) {
+function SiteButton({ s, tab, copied, r6m, dir }: {
+  s: WindowSnapshot;
+  tab: TabSnapshot | null;
+  copied: { n: number; cleaned: number } | null;
+  /** r6 motion set: the host slides the way the page went (DirSwap), the mark crossfades (MarkSwap). */
+  r6m: boolean;
+  dir: -1 | 0 | 1;
+}) {
   const web = tab?.kind === 'web' ? tab : null;
   const { host, rest } = web ? displayUrl(web.url) : { host: '', rest: '' };
   const security = web?.security ?? 'none';
@@ -351,12 +401,7 @@ function SiteButton({ s, tab, copied }: { s: WindowSnapshot; tab: TabSnapshot | 
     );
   } else if (web) {
     key = `h-${host}`;
-    text = (
-      <span className="isl-host">
-        {capsuleLabel(web)}
-        <Path text={/^https?:/i.test(web.url) ? rest : ''} />
-      </span>
-    );
+    text = <HostLabel host={capsuleLabel(web)} path={/^https?:/i.test(web.url) ? rest : ''} />;
   } else if (tab?.kind === 'internal') {
     key = `p-${tab.page}`;
     text = <span className="isl-host">{capsuleLabel(tab)}</span>;
@@ -374,7 +419,7 @@ function SiteButton({ s, tab, copied }: { s: WindowSnapshot; tab: TabSnapshot | 
       aria-label={web ? `Address: ${web.url}. Edit` : tab?.kind === 'internal' ? `FORMA ${tab.page}. Search or enter address` : 'Search or enter address'}
     >
       {web ? (
-        <span className="cap-mark" data-isl="mark"><SiteMark favicon={web.favicon} url={web.url} /></span>
+        <span className="cap-mark" data-isl="mark">{r6m ? <MarkSwap favicon={web.favicon} url={web.url} /> : <SiteMark favicon={web.favicon} url={web.url} />}</span>
       ) : (
         <span className="cap-mark" data-isl="mark"><Mark size={14} className="cap-quadrant" /></span>
       )}
@@ -384,14 +429,9 @@ function SiteButton({ s, tab, copied }: { s: WindowSnapshot; tab: TabSnapshot | 
           Not secure
         </span>
       )}
-      <span className="cap-host" data-isl="host"><Swap k={key}>{text}</Swap></span>
+      <span className="cap-host" data-isl="host">{r6m ? <DirSwap k={key} dir={dir}>{text}</DirSwap> : <Swap k={key}>{text}</Swap>}</span>
     </button>
   );
-}
-
-/** The path changes in place (same host): a quick fade, no travel. */
-function Path({ text }: { text: string }) {
-  return <span className="path" key={text}>{text}</span>;
 }
 
 /**

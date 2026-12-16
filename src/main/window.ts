@@ -17,13 +17,14 @@ import {
 } from 'electron';
 import path from 'node:path';
 import { MIN_FRAME, type Command } from '../shared/commands';
-import type { FindState, InternalPage, IslandSurface, PaletteMode, SplitSnapshot, TabThumb, UiEvent, WindowSnapshot } from '../shared/types';
+import type { CapsuleStyle, FindState, InternalPage, IslandSurface, PaletteMode, SplitSnapshot, TabThumb, UiEvent, WindowSnapshot } from '../shared/types';
 
 interface Rect { x: number; y: number; width: number; height: number; radius: number }
 import { matchShortcut, type ShortcutAction } from '../shared/shortcuts';
 import { resolveInput } from '../shared/url';
 import { Tab, type TabInit } from './tab';
 import { browser } from './browser';
+import { mark, note } from './engine/perf';
 import { featureSnapshots } from './features';
 import { cleanUrl } from '../shared/cleanurl';
 import { studioShortcut, studioWantsKeys } from './features/studio';
@@ -44,9 +45,18 @@ export interface SavedWindow {
 interface ClosedTab {
   init: TabInit;
   index: number;
+  /** When it was closed: Ctrl+Shift+T reopens whichever is newer, this tab or a closed window. */
+  at: number;
 }
 
 const FRAME = { dark: '#131414', light: '#EEEEE9' };
+/** macOS window buttons, centred in the band: 56 px under 'ada', 60 px under the r6 capsule styles. */
+export function trafficLights(style: CapsuleStyle): { x: number; y: number } {
+  return { x: 16, y: style === 'ada' ? 21 : 23 };
+}
+
+/** The band's height in the default look (island.css --island-band); only a first guess, see the constructor. */
+const PROVISIONAL_BAND = 56;
 
 export class WindowController {
   readonly window: BrowserWindow;
@@ -88,7 +98,7 @@ export class WindowController {
       title: this.privateMode ? 'FORMA — Private' : 'FORMA',
       backgroundColor: dark ? FRAME.dark : FRAME.light,
       titleBarStyle: 'hidden',
-      trafficLightPosition: { x: 16, y: 21 }, // centred in the 56 px band
+      trafficLightPosition: trafficLights(browser.settings.capsuleStyle), // macOS: centred in the band
       icon: path.join(browser.assetsDir, 'icon.png'),
       webPreferences: uiPreferences(browser.uiSession),
     };
@@ -107,12 +117,47 @@ export class WindowController {
     void this.window.webContents.loadURL(surfaceUrl('chrome'));
     void this.overlay.webContents.loadURL(surfaceUrl('overlay'));
 
-    this.window.once('ready-to-show', () => {
+    // r6 (motionSet 'r6' only): the window opens with the page area as the ground, shown once the
+    // overlay has painted it, and the first page rises into it (kind 'arrive', overlay/Carry.tsx).
+    const arrive = browser.settings.motionSet === 'r6';
+    let overlayPainted = !arrive;
+    let readyToShow = false;
+    const show = () => {
+      if (this.window.isDestroyed() || this.window.isVisible() || !readyToShow || !overlayPainted) return;
       if (opts.saved?.maximized) this.window.maximize();
-      this.window.show();
-      // r5: the first time the overlay is shown in a session costs 1–2 long frames (compositor
-      // setup). Pay it now, invisibly: the overlay draws nothing while nobody holds it.
-      setTimeout(() => this.warmOverlay(), 1200);
+      // QA runs (scripts/qa-*.mjs) show the window without taking focus from whoever is at the keyboard.
+      if (process.env.FORMA_QA_INACTIVE) this.window.showInactive();
+      else this.window.show();
+      mark('windowShown');
+      if (arrive) this.arriveShown();
+      // Pay the overlay's one-time GPU cost now, invisibly (warmOverlay); under r6 after the arrive.
+      setTimeout(() => this.warmOverlay(), arrive ? 1800 : 1200);
+    };
+    if (arrive) {
+      this.overlay.webContents.once('did-finish-load', () => {
+        if (this.window.isDestroyed() || this.window.isVisible()) return;
+        const id = ++this.carrySeq;
+        this.arrival = { id, sent: false };
+        this.holdOverlay('carry', false);
+        this.emit(this.overlay.webContents, { type: 'carry:start', id, kind: 'arrive', dir: 0, image: null });
+        this.carryReady.set(id, () => {
+          this.carryReady.delete(id);
+          mark('arriveGroundPainted');
+          overlayPainted = true;
+          show();
+        });
+      });
+    }
+    this.window.once('ready-to-show', () => {
+      readyToShow = true;
+      if (!overlayPainted) {
+        // Never wait for the overlay more than 500 ms after the window could show.
+        setTimeout(() => {
+          overlayPainted = true;
+          show();
+        }, 500);
+      }
+      show();
     });
     this.window.on('resize', () => this.layoutOverlay());
     this.window.on('maximize', () => this.changed());
@@ -138,6 +183,20 @@ export class WindowController {
       if (sp && sp.ids.length >= 2 && sp.ids.every((id) => this.tabs.some((t) => t.id === id && t.kind === 'web'))) {
         this.split = { ids: sp.ids, dir: sp.dir === 'column' ? 'column' : 'row', sizes: sp.ids.map(() => 1 / sp.ids.length) };
       }
+    }
+    // A provisional page area until the chrome measures the real one (layout.canvas, ~0.3 s later):
+    // the page under the 56 px band. The first page can then lay out and paint before the window
+    // shows instead of after it (r6: first page paint ~0.3 s earlier). The chrome's report replaces it.
+    {
+      const [width = 0, height = 0] = this.window.getContentSize();
+      this.canvas = { x: 0, y: PROVISIONAL_BAND, width, height: Math.max(0, height - PROVISIONAL_BAND), radius: 0 };
+    }
+    // A restored window shows its active page (and split panes) at once; the other tabs stay asleep
+    // until shown. Before r6 nothing woke it: the page area stayed empty until a tab was clicked.
+    if (opts.saved && !opts.url) {
+      const active = this.activeTab;
+      if (active?.kind === 'web' && active.sleeping) active.ensureView();
+      if (this.split) for (const id of this.split.ids) this.tabs.find((t) => t.id === id && t.sleeping)?.ensureView();
     }
     if (opts.url) this.openTab({ url: opts.url });
     this.layoutOverlay();
@@ -193,12 +252,13 @@ export class WindowController {
     if (prev && prev !== tab) {
       prev.lastActiveAt = Date.now(); // "last used" = when you left it
       // The deck's card for the tab you leave shows it as you left it (in memory only).
-      if (prev.kind === 'web' && prev.view && this.attached.has(prev.view)) void this.thumbs.capture(prev.id, prev.webContents, { force: true });
+      if (prev.kind === 'web' && prev.view && this.attached.has(prev.view)) void this.thumbs.capture(prev.id, prev.webContents, { force: true, expect: prev.view.getBounds() });
     }
     if (tab.spaceId !== this.activeSpaceId) this.activeSpaceId = tab.spaceId;
     this.activeTabBySpace.set(tab.spaceId, tab.id);
     tab.lastActiveAt = Date.now();
     if (tab.kind === 'web' && tab.sleeping) tab.ensureView();
+    else if (tab.kind === 'web') tab.refreshTone();
     if (this.split?.ids.includes(tab.id)) {
       for (const id of this.split.ids) {
         const t = this.tabs.find((x) => x.id === id);
@@ -207,6 +267,70 @@ export class WindowController {
     }
     if (this.find && this.find.tabId !== tab.id) this.stopFind();
     this.changed();
+  }
+
+  // ── r6: the carried page on tab switches (notes/r6-motion.md, overlay/Carry.tsx) ──
+  // The page is a native view, so the overlay shows an image of the old page exactly where it is,
+  // main swaps the native view underneath, and the overlay carries the image away. Never under r5.
+  private carrySeq = 0;
+  private carryReady = new Map<number, () => void>();
+  /** The tab a switch in flight is going to (capture running): the base for the next Ctrl+Tab. */
+  carryTo: Tab | null = null;
+
+  /** Activate `next`, carrying the old page away when motionSet is 'r6' (otherwise exactly activate). */
+  switchTo(next: Tab): void {
+    if (this.carryTo) {
+      // A switch while a capture is running: land the first one at once, then take this one.
+      const t = this.carryTo;
+      this.carryTo = null;
+      this.carrySeq++;
+      this.activate(t);
+    }
+    const prev = this.activeTab;
+    if (
+      browser.settings.motionSet !== 'r6' || !prev || prev === next || this.island === 'deck' || this.split || this.peek ||
+      this.htmlFullscreenTab || prev.kind !== 'web' || !prev.view || !this.attached.has(prev.view) || !prev.webContents ||
+      !this.window.isVisible() || this.window.isMinimized() || next.spaceId !== prev.spaceId
+    ) {
+      this.activate(next);
+      return;
+    }
+    const order = this.tabs;
+    const dir = Math.sign(order.indexOf(next) - order.indexOf(prev)) as -1 | 0 | 1;
+    const id = ++this.carrySeq;
+    this.carryTo = next;
+    const wc = prev.webContents;
+    void (async () => {
+      const t0 = performance.now();
+      const img = await Promise.race([wc.capturePage(), new Promise<null>((r) => setTimeout(() => r(null), 140))]).catch(() => null);
+      const t1 = performance.now();
+      if (id !== this.carrySeq || this.window.isDestroyed()) return; // superseded: already landed above
+      this.carryTo = null;
+      if (!img || img.isEmpty() || this.activeTab !== prev) {
+        this.activate(next);
+        return;
+      }
+      const image = `data:image/jpeg;base64,${img.toJPEG(92).toString('base64')}`;
+      const t2 = performance.now();
+      const size = img.getSize();
+      note('carryCaptureMs', Math.round((t1 - t0) * 10) / 10);
+      note('carryEncodeMs', Math.round((t2 - t1) * 10) / 10);
+      note('carryImagePx', `${size.width}x${size.height}`);
+      note('carryImageKB', Math.round(image.length / 1024));
+      this.holdOverlay('carry', false); // never takes focus
+      this.emit(this.overlay.webContents, { type: 'carry:start', id, kind: 'switch', dir, image });
+      await new Promise<void>((r) => {
+        this.carryReady.set(id, r);
+        setTimeout(r, 180);
+      });
+      this.carryReady.delete(id);
+      note('carryReadyMs', Math.round((performance.now() - t2) * 10) / 10);
+      if (this.activeTab === prev) this.activate(next); // the swap, under the painted image
+      // The overlay answers carry.done; if it never does (reloaded, crashed), do not keep the hold.
+      setTimeout(() => {
+        if (id === this.carrySeq && this.overlayHolders.has('carry')) this.releaseOverlay('carry', false);
+      }, 1500);
+    })();
   }
 
   removeTab(tab: Tab): void {
@@ -219,6 +343,7 @@ export class WindowController {
       const h = tab.historyEntries();
       this.closed.push({
         index: pos,
+        at: Date.now(),
         init: {
           spaceId: tab.spaceId, kind: 'web', url: tab.url, title: tab.title, favicon: tab.favicon,
           pinned: tab.pinned, entries: h?.entries, entryIndex: h?.index,
@@ -243,7 +368,13 @@ export class WindowController {
     this.changed();
   }
 
+  /** Ctrl+Shift+T: the most recently closed tab of this window, or a closed window if that is newer. */
   reopenClosed(): void {
+    const lastTabAt = this.closed.at(-1)?.at ?? -1;
+    if (!this.privateMode && browser.lastClosedWindowAt() > lastTabAt) {
+      browser.reopenClosedWindow();
+      return;
+    }
     const last = this.closed.pop();
     if (!last) return;
     const spaceId = browser.spaces.some((s) => s.id === last.init.spaceId) ? last.init.spaceId : this.activeSpaceId;
@@ -349,6 +480,7 @@ export class WindowController {
   }
 
   setCanvas(rect: { x: number; y: number; width: number; height: number; radius: number }): void {
+    mark('firstLayoutCanvas');
     this.canvas = rect;
     this.updateViews();
   }
@@ -702,6 +834,7 @@ export class WindowController {
 
   /** Raise the overlay above the page for `holder` (e.g. 'palette', 'studio'). */
   holdOverlay(holder: string, focus = true): void {
+    if (holder !== 'warm' && this.warmCss) this.endWarm(); // a real surface: never at 1 % opacity
     this.overlayHolders.add(holder);
     this.layoutOverlay();
     this.window.contentView.addChildView(this.overlay); // re-adding raises it to the top
@@ -714,13 +847,54 @@ export class WindowController {
     this.sendSnapshot(this.overlay.webContents);
   }
 
-  /** Show the empty overlay for two frames so the first real open has no stall. */
-  private warmOverlay(): void {
-    if (this.window.isDestroyed() || this.overlayHolders.size) return;
-    this.overlay.setVisible(true);
-    setTimeout(() => {
-      if (!this.window.isDestroyed() && !this.overlayHolders.size) this.overlay.setVisible(false);
-    }, 60);
+  /**
+   * The first time the overlay draws real content in a session, the GPU process does ~750 ms of
+   * one-time work and every surface of the window stalls (measured r6: first palette 339-364 ms,
+   * first deck 224-303 ms; showing the empty overlay, as r5 did, warmed nothing). So once, shortly
+   * after the window appears, the overlay draws the palette and then the deck at 1 % opacity
+   * (insertCSS on our own UI, invisible in practice) for ~0.55 s. After it: first palette 30-36 ms,
+   * first deck ~97 ms (docs/PERF.md). Any real use of the overlay cancels it at once.
+   */
+  private warmOverlay(tries = 0): void {
+    if (this.window.isDestroyed() || this.warmed) return;
+    if (this.overlayHolders.size || this.window.isMinimized() || !this.window.isVisible()) {
+      if (tries < 6) setTimeout(() => this.warmOverlay(tries + 1), 700);
+      return;
+    }
+    this.warmed = true;
+    const wc = this.overlay.webContents;
+    void wc
+      .insertCSS('html { opacity: 0.01 !important; }')
+      .then((key) => {
+        if (this.window.isDestroyed()) return;
+        if (this.overlayHolders.size) return void wc.removeInsertedCSS(key).catch(() => undefined);
+        this.warmCss = key;
+        this.holdOverlay('warm', false);
+        this.emit(wc, { type: 'palette:open', mode: 'current', initial: '' });
+        const step = (ms: number, fn: () => void) => setTimeout(() => this.warmCss === key && !this.window.isDestroyed() && fn(), ms);
+        step(200, () => {
+          this.emit(wc, { type: 'palette:close' });
+          this.emit(wc, { type: 'island:open', surface: 'deck' });
+        });
+        step(550, () => this.endWarm());
+      })
+      .catch(() => undefined);
+  }
+
+  private warmed = false;
+  private warmCss: string | null = null;
+
+  /** Finish (or cancel) the overlay warm-up: drop its surfaces, its hold and the opacity rule. */
+  private endWarm(): void {
+    const key = this.warmCss;
+    if (!key) return;
+    this.warmCss = null;
+    const wc = this.overlay.webContents;
+    this.emit(wc, { type: 'palette:close' });
+    this.emit(wc, { type: 'island:close', released: true });
+    this.overlayHolders.delete('warm');
+    if (!this.overlayHolders.size) this.overlay.setVisible(false);
+    void wc.removeInsertedCSS(key).catch(() => undefined);
   }
 
   /** Drop `holder`'s claim; the overlay hides once nobody holds it. */
@@ -761,7 +935,7 @@ export class WindowController {
     const tab = this.activeTab;
     // The deck opens on the current page shrinking into its card: capture it fresh first.
     if (surface === 'deck' && tab?.kind === 'web' && tab.view && this.attached.has(tab.view)) {
-      void this.thumbs.capture(tab.id, tab.webContents, { force: true, maxW: THUMB_ACTIVE_W });
+      void this.thumbs.capture(tab.id, tab.webContents, { force: true, maxW: THUMB_ACTIVE_W, expect: tab.view.getBounds() });
     }
     this.island = surface;
     this.holdOverlay('island');
@@ -788,12 +962,67 @@ export class WindowController {
     return this.thumbs.list(this.tabs.map((t) => t.id));
   }
 
+  /** r6 window opening in flight: the arrive carry's id and whether its image went out. */
+  private arrival: { id: number; sent: boolean; capturing?: boolean } | null = null;
+
+  /** r6: the window is visible; raise the first page (or lift the ground) within 900 ms. */
+  private arriveShown(): void {
+    const a = this.arrival;
+    if (!a) return;
+    const tab = this.activeTab;
+    note('arriveTab', tab ? `${tab.kind}${tab.view ? '' : ' no-view'}${tab.loading ? ' loading' : ''}` : 'none');
+    if (!tab || tab.kind !== 'web' || !tab.view) return this.sendArrival(null); // start or internal page
+    setTimeout(() => this.sendArrival(null), 900); // nothing painted in time: the ground lifts
+    // Already loaded (a quick local page): raise it now. A restored page that has not started yet
+    // has no URL and is not loading; tabLoaded() raises it when its load ends.
+    const wc = tab.webContents;
+    if (!tab.loading && wc && wc.getURL() && !wc.isLoading()) void this.captureArrival(tab);
+  }
+
+  private async captureArrival(tab: Tab): Promise<void> {
+    const a = this.arrival;
+    if (!a || a.sent || a.capturing) return;
+    a.capturing = true;
+    // Right after the window shows, the page's first frame may not be ready: try again until the
+    // 900 ms limit (arriveShown) lifts the ground instead.
+    for (let i = 0; i < 8 && !a.sent && this.arrival === a; i++) {
+      const wc = tab.webContents;
+      if (!wc || tab !== this.activeTab) break;
+      const img = await Promise.race([wc.capturePage(), new Promise<null>((r) => setTimeout(() => r(null), 250))]).catch(() => null);
+      if (img && !img.isEmpty()) {
+        note('arriveCaptureTries', i + 1);
+        this.sendArrival(`data:image/jpeg;base64,${img.toJPEG(92).toString('base64')}`);
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    a.capturing = false;
+  }
+
+  private sendArrival(image: string | null): void {
+    const a = this.arrival;
+    if (!a || a.sent || this.window.isDestroyed()) return;
+    a.sent = true;
+    mark('arriveImageSent');
+    note('arriveImage', image ? 'page' : 'none');
+    this.emit(this.overlay.webContents, { type: 'carry:image', id: a.id, image });
+    // carry.done releases the hold; if the overlay never answers, do not keep it.
+    setTimeout(() => {
+      if (this.arrival === a) this.arrival = null;
+      if (a.id === this.carrySeq && this.overlayHolders.has('carry')) this.releaseOverlay('carry', false);
+    }, 2500);
+  }
+
   /** A tab finished loading: if it is on screen, refresh its card (after the paint settles). */
   tabLoaded(tab: Tab): void {
+    if (this.arrival && !this.arrival.sent && tab === this.activeTab && this.window.isVisible()) void this.captureArrival(tab);
     if (tab.kind !== 'web') return;
     setTimeout(() => {
-      if (!this.window.isDestroyed() && tab === this.activeTab && !tab.loading && tab.view && this.attached.has(tab.view)) {
-        void this.thumbs.capture(tab.id, tab.webContents);
+      if (this.window.isDestroyed() || tab.loading || !tab.view || !this.tabs.includes(tab)) return;
+      // Only a page on screen can be captured: a detached view gives an empty image (measured r6),
+      // and attaching it to capture would make the page visible to itself (media could start).
+      if (tab === this.activeTab && this.attached.has(tab.view)) {
+        void this.thumbs.capture(tab.id, tab.webContents, { expect: tab.view.getBounds() });
       }
     }, 350);
   }
@@ -880,18 +1109,21 @@ export class WindowController {
       case 'tab.next':
       case 'tab.prev': {
         if (!list.length) return;
-        const i = tab ? list.indexOf(tab) : -1;
+        const base = this.carryTo ?? tab; // r6: a switch still capturing counts as done (always null under r5)
+        const i = base ? list.indexOf(base) : -1;
         const d = action === 'tab.next' ? 1 : -1;
         const next = list[(i + d + list.length) % list.length];
-        if (next) this.activate(next);
+        if (next) this.switchTo(next);
         return;
       }
-      case 'tab.index': { const t = list[index ?? 0]; if (t) this.activate(t); return; }
-      case 'tab.last': { const t = list[list.length - 1]; if (t) this.activate(t); return; }
+      case 'tab.index': { const t = list[index ?? 0]; if (t) this.switchTo(t); return; }
+      case 'tab.last': { const t = list[list.length - 1]; if (t) this.switchTo(t); return; }
       case 'nav.back': if (wc?.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); return;
       case 'nav.forward': if (wc?.navigationHistory.canGoForward()) wc.navigationHistory.goForward(); return;
       case 'nav.reload': return this.reload(tab, false);
       case 'nav.hardReload': return this.reload(tab, true);
+      case 'nav.source': if (tab?.kind === 'web' && /^https?:/i.test(tab.url)) this.openTab({ url: `view-source:${tab.url}` }); return;
+      case 'page.print': tab?.print(); return;
       case 'favorite.toggle': if (tab) browser.toggleFavorite(tab); return;
       case 'window.new': browser.createWindow({}); return;
       case 'window.private': browser.createWindow({ privateMode: true }); return;
@@ -974,7 +1206,7 @@ export class WindowController {
         if (cmd.url) return void this.navigateActive(cmd.url, null);
         return void this.openPalette('new-tab');
       case 'tab.close': return void byId(cmd.id)?.requestClose();
-      case 'tab.activate': { const t = byId(cmd.id); if (t) this.activate(t); return; }
+      case 'tab.activate': { const t = byId(cmd.id); if (t) this.switchTo(t); return; }
       case 'tab.navigate': { const t = byId(cmd.id) ?? null; this.navigateActive(cmd.input, t); return; }
       case 'tab.back': { const wc = byId(cmd.id)?.webContents; if (wc?.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); return; }
       case 'tab.forward': { const wc = byId(cmd.id)?.webContents; if (wc?.navigationHistory.canGoForward()) wc.navigationHistory.goForward(); return; }
@@ -1023,6 +1255,9 @@ export class WindowController {
       case 'find.stop': this.stopFind(); this.focusContent(); return;
       case 'copy.url': return this.copyUrl(cmd.markdown);
       case 'zoom': return void this.activeTab?.stepZoom(cmd.delta);
+      case 'tab.print': { const t = byId(cmd.id); t?.print(); return; }
+      case 'carry.ready': this.carryReady.get(cmd.id)?.(); return;
+      case 'carry.done': if (cmd.id >= this.carrySeq) this.releaseOverlay('carry', false); return;
       default: return browser.run(cmd, this);
     }
   }
@@ -1078,7 +1313,7 @@ export class WindowController {
       find: this.find,
       peek: this.peekSnapshot(),
       split: this.split,
-      closedCount: this.closed.length,
+      closedCount: this.closed.length + (this.privateMode ? 0 : browser.closedWindowCount()),
       notes: browser.notes,
       versions: browser.versions,
       ...featureSnapshots(this),

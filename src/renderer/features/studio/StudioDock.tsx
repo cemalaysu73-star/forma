@@ -8,13 +8,16 @@
 // stagger), driven by lib/motion onFrame, transforms only. The satellites emerge from behind the
 // capsule's edge: their row is clipped at that edge, so nothing scales or fades from nothing.
 // Reduced motion: they appear and leave in place.
+// r6 (settings.motionSet): R6.sat (bounce 0.32: they are thrown out of the capsule and dock with a
+// visible overshoot), 26 ms stagger out / 14 ms back on R6.sink; each face settles from 0.86
+// with its own spring, so the dock reads as objects landing, never as a fade.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { WindowSnapshot } from '../../../shared/types';
 import { keyParts, shortcutFor, type ShortcutAction } from '../../../shared/shortcuts';
 import { isMac, send } from '../../lib/bridge';
-import { onFrame, reduced, Spring } from '../../lib/motion';
-import { ISLAND } from '../../island/springs';
+import { isR6, onFrame, reduced, Spring, useMotionSet } from '../../lib/motion';
+import { ISLAND, R6 } from '../../island/springs';
 import { Glyph, type GlyphName } from '../guard/glyphs';
 
 type SatId = 'inspect' | 'pick' | 'sheets' | 'overlay' | 'capture';
@@ -40,6 +43,8 @@ function keysFor(action?: ShortcutAction): string | null {
 }
 
 export function StudioDock({ s }: { s: WindowSnapshot; compact?: boolean }) {
+  // The chrome surface learns the motion set here too (the capsule mounts the dock on every page).
+  useMotionSet(s);
   const st = s.studio;
   const tab = s.tabs.find((t) => t.id === s.activeTabId) ?? null;
   const live = !!st.view;
@@ -80,6 +85,13 @@ export function StudioDock({ s }: { s: WindowSnapshot; compact?: boolean }) {
       const to = w - GAP - SAT - i * STEP;
       el.style.transform = `translate3d(${(from + (to - from) * p).toFixed(2)}px,0,0)`;
       el.style.visibility = p < 0.001 ? 'hidden' : 'visible';
+      const face = el.firstElementChild as HTMLElement | null;
+      if (face) {
+        // r6: the face lands with the satellite: from 0.86, through the overshoot, to 1
+        const sc = isR6() && !reduced() ? 0.86 + 0.14 * p : 1;
+        const v = Math.abs(sc - 1) < 0.0005 ? '' : `scale(${sc.toFixed(4)})`;
+        if (face.style.transform !== v) face.style.transform = v;
+      }
     });
   }, []);
 
@@ -88,7 +100,8 @@ export function StudioDock({ s }: { s: WindowSnapshot; compact?: boolean }) {
     let moving = false;
     springs.current.forEach((sp, i) => {
       if (sp.target !== want.current) {
-        if (now >= startAt.current[i]!) sp.to(want.current, want.current ? ISLAND.sat : ISLAND.sink);
+        const set = isR6() ? R6 : ISLAND;
+        if (now >= startAt.current[i]!) sp.to(want.current, want.current ? set.sat : set.sink);
         else moving = true;
       }
       if (sp.step(dt)) moving = true;
@@ -110,7 +123,8 @@ export function StudioDock({ s }: { s: WindowSnapshot; compact?: boolean }) {
       return;
     }
     // out: nearest first, 34 ms apart; back: farthest first, 18 ms apart
-    startAt.current = SATS.map((_, i) => now + (target ? i * 34 : (n - 1 - i) * 18));
+    const [outMs, backMs] = isR6() ? [26, 14] : [34, 18];
+    startAt.current = SATS.map((_, i) => now + (target ? i * outMs : (n - 1 - i) * backMs));
     if (!stop.current) stop.current = onFrame(tick);
   }, [out, tick, place]);
   useEffect(() => () => stop.current?.(), []);

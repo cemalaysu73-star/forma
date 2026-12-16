@@ -148,3 +148,15 @@
 .pal-foot-keys > span { display: inline-flex; align-items: center; gap: 4px; }
 
 [data-motion='reduced'] .pal-row:active { transform: none; }
+
+/* ── r6 (settings.motionSet): the chosen row travelling to the capsule's host ── */
+.pal-flyer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.pal-flyer > * { position: absolute; left: 0; top: 0; will-change: transform, opacity; transform-origin: 0 50%; }
+.pal-fly-title { color: var(--island-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pal-fly-host { opacity: 0; }
+.pal-fly-mark { width: 16px; height: 16px; display: grid; place-items: center; color: var(--island-ink); }
+/* press: the highlight under the pressed row gives (scale), the row itself stays where FLIP puts it */
+[data-motion-set='r6'] .pal-hl { transition: scale 340ms cubic-bezier(.25, 1.6, .45, 1); }
+[data-motion-set='r6'] .pal-list-inner:has(.pal-row:active) .pal-hl { scale: 0.985; transition: scale 70ms cubic-bezier(.2, 0, 0, 1); }
+[data-motion-set='r6'] .pal-row:active { transform: none; }
+[data-motion-set='r6'][data-motion='reduced'] .pal-hl { transition: none; scale: none; }

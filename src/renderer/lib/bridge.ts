@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Command, Query } from '../../shared/commands';
 import type { UiEvent, WindowSnapshot } from '../../shared/types';
+import { applyCapsule, useTone } from '../chrome/tone';
 
 interface FormaBridge {
   platform: string;
@@ -52,15 +53,18 @@ export function useUiEvent(cb: (e: UiEvent) => void): void {
 export function useAppearance(s: WindowSnapshot | null): void {
   const dark = useMedia('(prefers-color-scheme: dark)');
   const reduce = useMedia('(prefers-reduced-motion: reduce)');
+  const tone = useTone(s);
   useEffect(() => {
     if (!s) return;
     const root = document.documentElement;
     const theme = s.settings.theme === 'system' ? (dark ? 'dark' : 'light') : s.settings.theme;
     root.dataset.theme = theme;
+    applyCapsule(root, s, theme, tone); // r6 (D1): capsule style + page tone, same on chrome and overlay
+    root.dataset.motionSet = s.settings.motionSet === 'r6' ? 'r6' : 'r5'; // r6 (D2's request): motion set on both surfaces
     root.dataset.density = s.settings.density;
     root.dataset.motion = s.settings.motion === 'system' ? (reduce ? 'reduced' : 'full') : s.settings.motion;
     root.style.setProperty('--inset', `${s.settings.canvasInset}px`);
-  }, [s, dark, reduce]);
+  }, [s, dark, reduce, tone]);
 }
 
 export function useMedia(q: string): boolean {

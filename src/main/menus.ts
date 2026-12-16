@@ -84,6 +84,7 @@ export function showPageContextMenu(win: WindowController, tab: Tab, p: ContextM
       { label: 'Reload', click: () => wc.reload() },
     );
     sep();
+    items.push({ label: 'Print…', click: () => tab.print() });
     items.push({ label: 'View page source', click: () => win.openTab({ url: `view-source:${tab.url}` }) });
   }
   items.push({ label: 'Inspect', click: () => wc.inspectElement(p.x, p.y) });

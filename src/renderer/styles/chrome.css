@@ -7,10 +7,10 @@
   height: 100vh;
   display: grid;
   grid-template-rows: var(--band-h) auto minmax(0, 1fr);
-  background: var(--island-ground);
+  background: var(--cap-band);
   transition: grid-template-rows var(--spring-sheet-ms) var(--spring-sheet);
 }
-.app--loading { height: 100vh; background: var(--island-ground); }
+.app--loading { height: 100vh; background: var(--cap-band); }
 /* Focus mode: the band folds away to a 3 px edge the pointer can find; HTML fullscreen: gone. */
 .app[data-band='away'] { --band-h: 3px; }
 .app[data-fullscreen='true'] { --band-h: 0px; transition: none; }
@@ -20,7 +20,9 @@
   position: relative;
   min-height: 0;
   overflow: hidden;
-  background: var(--island-ground);
+  background: var(--cap-band);
+  /* lit and glass take the page's top colour: it follows the tab, never snaps */
+  transition: background-color 280ms cubic-bezier(0.2, 0, 0, 1);
   -webkit-app-region: drag; /* the band moves the window; every control in it is no-drag */
   z-index: 1;
 }
@@ -53,9 +55,8 @@
   border: 1px solid var(--island-edge);
   /* The 9-slice's top pieces carry the inner light; the resting shadow is the island's, at half
      strength: it has only 6 px below the capsule before the page. */
-  box-shadow:
-    inset 0 1px 0 var(--island-inner),
-    0 10px 30px -8px rgba(var(--island-shadow), calc(var(--island-shadow-a) * 0.5));
+  box-shadow: inset 0 1px 0 var(--island-inner), inset 0 0 0 1px var(--island-rim), var(--cap-shadow);
+  transition: background-color 280ms cubic-bezier(0.2, 0, 0, 1), border-color 280ms cubic-bezier(0.2, 0, 0, 1);
   pointer-events: none;
 }
 .cap {
@@ -181,6 +182,53 @@
   will-change: transform, opacity;
 }
 
+/* ── the r6 row (graphite, lit, glass) ──
+   One rhythm: the body is 44 = 4 + 36 + 4; controls are 32 (nav) and 36 (window) wide; groups sit
+   4 px apart and dividers take 8 px a side. Every hover, press and focus shape is a stadium of
+   radius 18, concentric with the capsule's 22. Glyphs at 1.5 stroke so they hold at 1x. */
+.cap[data-row='r6'] .cap-g { stroke-width: 1.5; }
+.cap[data-row='r6'] .cap-nav { margin-right: 4px; }
+.cap[data-row='r6'] .cap-ctl { width: 32px; border-radius: 18px; color: var(--island-ink-2); }
+.cap[data-row='r6'] .cap-ctl:hover { color: var(--island-ink); }
+.cap[data-row='r6'] .cap-ctl:disabled { color: var(--island-ink-4); }
+.cap[data-row='r6'] .cap-w { width: 36px; color: var(--island-ink-2); }
+.cap[data-row='r6'] .cap-x { border-radius: 18px; }
+.cap[data-row='r6'] .cap-site { gap: 8px; padding: 0 14px 0 10px; }
+.cap[data-row='r6'] .isl-mark { box-shadow: 0 0 0 1px var(--island-rule); }
+.cap[data-row='r6'] .cap-div { height: 20px; margin: 0 7px; background: var(--island-rule); }
+.cap[data-row='r6'] .cap-seg { gap: 6px; padding: 0 12px 0 10px; color: var(--island-ink-2); }
+.cap[data-row='r6'] .cap-seg:hover { color: var(--island-ink); }
+.cap[data-row='r6'] .isl-count b { font-size: 12.5px; font-weight: 560; }
+.cap[data-row='r6'] .cap-env { margin: 0 4px 0 -6px; }
+/* Private: a recessed well with the mask glyph; the body keeps its material. */
+.cap[data-row='r6'] .cap-private {
+  height: 24px; margin: 0 4px 0 2px; padding: 0 10px 0 8px; gap: 6px;
+  border-radius: 12px;
+  background: var(--island-ground);
+  box-shadow: inset 0 0 0 1px var(--island-rule);
+  color: var(--island-ink-2);
+  font: 600 10.5px/1 var(--font-sans); letter-spacing: 0.07em;
+}
+.cap[data-row='r6'] .cap-private .cap-g, .cap[data-row='r6'] .cap-flag .cap-g { width: 14px; height: 14px; }
+/* Not secure: the caution ink on a faint well of itself, before the host it qualifies. */
+.cap[data-row='r6'] .cap-flag {
+  height: 22px; padding: 0 8px 0 6px; gap: 5px;
+  border-radius: 11px;
+  color: var(--island-caution);
+  background: color-mix(in srgb, var(--island-caution) 14%, transparent);
+  font: 600 11px/1 var(--font-sans); letter-spacing: 0;
+}
+/* Load line: 2 device px, rounded head, sliding inside a track on the bottom inner edge. */
+.cap-load[data-row='r6'] { height: calc(2 * var(--hair)); border-radius: 2px; overflow: hidden; background: none; }
+.cap-load-bar { position: absolute; inset: 0; border-radius: inherit; background: var(--island-accent); will-change: transform; }
+
+/* The r6 motion set draws its load line in the same track; under ada it keeps ada's 1 px weight. */
+[data-capsule='ada'] .cap-load[data-row='r6'] { height: var(--hair); }
+/* r6 motion set (D2): the reload glyph winds back on press and turns once on release. */
+[data-motion-set='r6'] .cap-nav .cap-reload:active .cap-g { transform: rotate(-30deg); transition: transform 70ms cubic-bezier(.2, 0, 0, 1); }
+[data-motion-set='r6'] .cap-nav .cap-reload .cap-g { transition: transform 520ms cubic-bezier(.25, 1.6, .45, 1); }
+[data-motion='reduced'] .cap-nav .cap-reload .cap-g { transform: none; transition: none; }
+
 /* Studio's grip sits at the capsule's left end; its satellites slide out to the left (C). */
 .cap-dock { display: flex; align-items: center; -webkit-app-region: no-drag; }
 /* Until C's grip lands, the compact dock lies as a row inside the capsule's left end. */
@@ -210,7 +258,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  background: var(--island-ground);
+  background: var(--cap-band);
   min-height: 0;
 }
 .tray:has(.prompt) { padding: 2px var(--s-4) 10px; gap: var(--s-2); }
@@ -513,3 +561,43 @@
   45% { transform: translateX(calc(-2px * var(--travel))); }
   70% { transform: translateX(calc(1px * var(--travel))); }
 }
+
+/* ══ r6: the start page in the island material ══════════════════════════════════════════
+   The desk ground under the band (so lit's band continues straight into it), one centred
+   column, and the two lists as island bodies with the capsule's row radius. */
+.start { background: var(--island-desk); color: var(--island-ink); padding: 32px clamp(32px, 6vw, 96px) 24px; row-gap: 32px; }
+.start-top, .start-body, .start-hints { width: 100%; max-width: 1040px; margin-inline: auto; }
+.start-top { color: var(--island-ink-3); }
+.start-space { color: var(--island-ink-2); }
+.start-clock time { color: var(--island-ink); font: 500 15px/20px var(--font-mono); }
+.start-body { gap: 40px; padding-bottom: 4vh; }
+.start-label { color: var(--island-ink-3); font: 600 11px/14px var(--font-sans); letter-spacing: 0.07em; }
+.focus-input { color: var(--island-ink); font-weight: 600; letter-spacing: -0.03em; caret-color: var(--island-accent); }
+.focus-input::placeholder { color: var(--island-ink-3); opacity: 1; }
+.start-grid { column-gap: 16px; padding-top: 0; }
+.start-grid::before { display: none; }
+.start-col {
+  gap: 8px;
+  padding: 16px 12px 12px;
+  border-radius: 22px;
+  background: var(--island-body);
+  box-shadow: inset 0 0 0 1px var(--island-edge), inset 0 2px 0 -1px var(--island-inner), inset 0 0 0 2px var(--island-rim);
+}
+.start-col .start-label { padding: 0 8px 4px; }
+.start-favs { gap: 2px 4px; }
+.start-fav, .start-recent-row {
+  height: 40px; margin-left: 0; padding: 0 10px; gap: 12px;
+  border-radius: 12px; color: var(--island-ink);
+  transition: background-color 160ms linear, transform 340ms cubic-bezier(.25, 1.6, .45, 1);
+}
+.start-fav:hover, .start-recent-row:hover { background: var(--island-body-2); color: var(--island-ink); transition-duration: 0s, 340ms; }
+.start-fav:active, .start-recent-row:active { background: var(--island-body-3); transform: scale(.985); transition: transform 70ms cubic-bezier(.2, 0, 0, 1), background-color 0s; }
+.start-fav:focus-visible, .start-recent-row:focus-visible { outline: 2px solid var(--island-accent); outline-offset: -2px; }
+.start-recent-host { color: var(--island-ink-3); font: 450 11.5px/1 var(--font-mono); }
+.start-empty { padding: 0 8px 6px; max-width: 46ch; color: var(--island-ink-3); font: 450 13px/19px var(--font-sans); }
+.start kbd { color: var(--island-ink-2); background: var(--island-body-2); box-shadow: inset 0 -1px 0 var(--island-edge); }
+.start-hints { color: var(--island-ink-3); }
+[data-motion='reduced'] .start-fav:active, [data-motion='reduced'] .start-recent-row:active { transform: none; }
+
+/* r6 row: the empty capsule's prompt is Geist, quiet (the host classes would make it mono and full ink). */
+.cap[data-row='r6'] .cap-host .cap-placeholder { font: 450 13px/1 var(--font-sans); letter-spacing: -0.004em; color: var(--island-ink-3); }

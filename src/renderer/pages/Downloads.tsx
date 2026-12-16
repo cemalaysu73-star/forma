@@ -98,9 +98,11 @@ export function DownloadsPage({ s }: { s: WindowSnapshot }) {
             )
           }
         >
-          <button type="button" className="btn btn-secondary" disabled={done.length === 0} onClick={() => void send({ type: 'download.clear' })}>
-            Clear finished
-          </button>
+          {done.length > 0 && (
+            <button type="button" className="btn btn-secondary" onClick={() => void send({ type: 'download.clear' })}>
+              Clear finished
+            </button>
+          )}
         </PageHead>
       </div>
 

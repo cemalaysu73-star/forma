@@ -9,17 +9,25 @@
 // exception), the others fold under it, the rail folds back into the capsule, and the overlay is
 // released only once the last frame is the live page. Esc / the desk return to the current page
 // the same way. Reduced motion: cross-fade only.
+//
+// r6 (settings.motionSet): the same choreography in real depth. The cards sit in perspective
+// (each one turned toward the focus by its distance and pushed back in z), the whole fan leans with
+// the scrub's velocity, the wheel rubber-bands past the ends (UIScrollView's curve) and a released
+// drag carries its momentum (UIScrollView's deceleration). Choosing: the chosen card grows into the
+// page on the slowest spring (R6.grow) while the others fall away in depth, nearest first, instead
+// of folding under it. Every angle and depth is weighted by (1 - growth), so the last frame is flat
+// and exactly the page.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { TabSnapshot, TabThumb, WindowSnapshot, SpaceSnapshot } from '../../shared/types';
 import type { Command } from '../../shared/commands';
 import { query, send } from '../lib/bridge';
-import { onFrame, reduced, usePresence } from '../lib/motion';
-import { Spring, releaseVelocity } from '../lib/spring';
+import { isR6, onFrame, reduced, usePresence } from '../lib/motion';
+import { DECELERATION, Spring, appleSpring, projectDistance, releaseVelocity, rubberBand } from '../lib/spring';
 import { onAnchor, pageFor } from '../lib/anchor';
 import { IslandSurface } from '../island/surface';
-import { ISLAND } from '../island/springs';
+import { ISLAND, R6 } from '../island/springs';
 import { clamp, lerp, smooth, type Rect } from '../island/geometry';
 import { SiteMark, capsuleLabel } from '../island/face';
 import { Icon } from '../icons/Icon';
@@ -43,6 +51,9 @@ interface CardLive {
   lift: Spring;
   press: Spring;
   alpha: Spring;
+  /** r6: 0 in the fan, 1 fallen away (chosen elsewhere). */
+  fall: Spring;
+  fallAt: number;
   hold: number;
   el: HTMLElement | null;
   written: string;
@@ -50,6 +61,16 @@ interface CardLive {
   shown: boolean;
   pose: CardPose | null;
 }
+
+/** r6 or r5 springs for this deck (one deck at a time; read at every render). */
+let deckR6 = false;
+const SP = () => (deckR6 ? R6 : ISLAND);
+/** r6: how the fan leans with the scrub velocity (cards/s → degrees), and its follow spring. */
+const LEAN = { perCard: 3.2, max: 13, spring: { stiffness: 240, damping: 27 } };
+/** r6: the others falling away in depth when a card is chosen. */
+const FALL = appleSpring(0.4, 0);
+/** r6: perspective depth (px) and the per-card turn and depth. */
+const DEPTH = { perspective: 1700, turn: 24, turnFar: 7, z: 110, zFar: 46 };
 
 const RAIL_H = 44;
 const HOST_W = 130; // the rail's host label box (ellipsis past it)
@@ -72,6 +93,7 @@ export interface DeckProps {
 }
 
 export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
+  deckR6 = isR6();
   const layer = useRef<HTMLDivElement>(null);
   const railContent = useRef<HTMLDivElement>(null);
   const desk = useRef<HTMLDivElement>(null);
@@ -117,11 +139,11 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
     page,
     cards: new Map<string, CardLive>(),
     surface: null as IslandSurface | null,
-    f: new Spring(0, ISLAND.scrub, 0.0005),
-    dp: new Spring(0, ISLAND.fade, 0.002), // how "deck" the world is: labels, shades, tags
-    fade: new Spring(1, ISLAND.fade, 0.002), // whole-deck opacity (reduced motion, no-thumb open)
-    rail: new Spring(0, ISLAND.fade, 0.002), // rail contents
-    mv: new Spring(0, ISLAND.move, 0.002), // rail face: capsule's place (0) → rail columns (1), after the cover
+    f: new Spring(0, SP().scrub, 0.0005),
+    dp: new Spring(0, SP().fade, 0.002), // how "deck" the world is: labels, shades, tags
+    fade: new Spring(1, SP().fade, 0.002), // whole-deck opacity (reduced motion, no-thumb open)
+    rail: new Spring(0, SP().fade, 0.002), // rail contents
+    mv: new Spring(0, SP().move, 0.002), // rail face: capsule's place (0) → rail columns (1), after the cover
     phase: 'wait' as 'wait' | 'open' | 'leaving' | 'done',
     primeUntil: 0,
     chosen: -1,
@@ -141,12 +163,22 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
     ctlW: 110,
     ticksW: 0,
     stop: null as null | (() => void),
+    /** r6: the fan's lean (degrees) and the wheel's unbanded focus. */
+    lean: new Spring(0, LEAN.spring, 0.01),
+    wheelRaw: 0,
+    wheelOn: false,
+    persp: '',
+    fadeWait: false,
   });
   live.current.s = s;
   live.current.model = model;
   live.current.page = page;
 
-  const metrics = useMemo(() => deckMetrics(page), [page]);
+  const metrics = useMemo(() => {
+    const m = deckMetrics(page);
+    return deckR6 ? { ...m, step: 62 } : m; // a turned card shows less of itself: a wider strip
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, deckR6]);
   const metricsRef = useRef(metrics);
   metricsRef.current = metrics;
 
@@ -155,12 +187,14 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
     let c = L.cards.get(key);
     if (!c) {
       c = {
-        x: new Spring(0, ISLAND.card, 0.05),
-        y: new Spring(0, ISLAND.card, 0.05),
-        s: new Spring(metricsRef.current.sn, ISLAND.card, 0.0002),
-        lift: new Spring(0, ISLAND.lift, 0.002),
-        press: new Spring(0, ISLAND.lift, 0.002),
-        alpha: new Spring(1, ISLAND.fade, 0.002),
+        x: new Spring(0, SP().card, 0.05),
+        y: new Spring(0, SP().card, 0.05),
+        s: new Spring(metricsRef.current.sn, SP().card, 0.0002),
+        lift: new Spring(0, SP().lift, 0.002),
+        press: new Spring(0, SP().lift, 0.002),
+        alpha: new Spring(1, SP().fade, 0.002),
+        fall: new Spring(0, FALL, 0.002),
+        fallAt: 0,
         hold: 0,
         el: null,
         written: '',
@@ -196,7 +230,7 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
     const leaving = L.phase === 'leaving' || L.phase === 'done';
     if (leaving) {
       if (L.mv.target !== 0) L.mv.to(0, { stiffness: 900, damping: 60 });
-    } else if ((L.surface?.cover ?? 0) >= 0.999 && L.mv.target !== 1) L.mv.to(1, ISLAND.move);
+    } else if ((L.surface?.cover ?? 0) >= 0.999 && L.mv.target !== 1) L.mv.to(1, SP().move);
     if (!leaving && L.mv.target !== 1) moving = true; // keep watching the cover while opening
     for (const sp of [L.dp, L.fade, L.rail, L.mv]) {
       if (priming && (sp === L.dp || sp === L.fade)) continue; // held until the layers are rastered
@@ -206,6 +240,20 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
     const n = L.model.cards.length;
     const lay = layoutFor(clamp(L.f.x, -0.6, n - 0.4));
     const vw = window.innerWidth;
+    if (deckR6) {
+      // the fan leans with the scrub: the velocity of the focus (drag samples while dragging)
+      const v = L.drag?.moved ? releaseVelocity(L.drag.samples) : L.f.v;
+      const lean = L.phase === 'open' && !red ? clamp(v * LEAN.perCard, -LEAN.max, LEAN.max) : 0;
+      L.lean.to(lean, LEAN.spring);
+      if (red) L.lean.jump(lean);
+      if (L.lean.step(dt)) moving = true;
+      const persp = `${DEPTH.perspective}px|${(vw / 2).toFixed(0)}px ${m.cy.toFixed(0)}px`;
+      if (cardsEl.current && L.persp !== persp) {
+        L.persp = persp;
+        cardsEl.current.style.perspective = `${DEPTH.perspective}px`;
+        cardsEl.current.style.perspectiveOrigin = `${(vw / 2).toFixed(0)}px ${m.cy.toFixed(0)}px`;
+      }
+    }
     const chosenPose = L.chosen >= 0 ? layoutFor(L.chosen)[L.chosen] : null;
 
     // cards (live ones by index, exiting ones keep their last pose)
@@ -217,14 +265,21 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
       c.pose = pose;
       if (L.phase === 'open') {
         if (now >= c.hold) {
-          c.x.to(pose.x, ISLAND.card);
-          c.y.to(pose.y - c.lift.x * 8, ISLAND.card);
-          c.s.to(pose.s, ISLAND.card);
+          c.x.to(pose.x, SP().card);
+          c.y.to(pose.y - c.lift.x * 8, SP().card);
+          c.s.to(pose.s, SP().card);
         }
+      } else if (deckR6 && L.phase === 'leaving' && i !== L.chosen) {
+        // r6: the others keep their place in the fan (which re-centres on the chosen card) and fall
+        // away in depth, nearest first
+        c.x.to(pose.x, SP().card);
+        c.y.to(pose.y, SP().card);
+        c.s.to(pose.s, SP().card);
+        if (now >= c.fallAt && c.fall.target !== 1) c.fall.to(1, FALL);
       } else if (L.phase === 'leaving' && i !== L.chosen && chosenPose) {
-        c.x.to(chosenPose.x, ISLAND.card);
-        c.y.to(chosenPose.y, ISLAND.card);
-        c.s.to(chosenPose.s, ISLAND.card);
+        c.x.to(chosenPose.x, SP().card);
+        c.y.to(chosenPose.y, SP().card);
+        c.s.to(chosenPose.s, SP().card);
       }
     });
     const index = new Map(L.model.cards.map((x, i) => [x.key, i]));
@@ -233,17 +288,20 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
       const card = ci === undefined ? undefined : L.model.cards[ci];
       const exiting = !seen.has(key);
       if (exiting) {
-        c.alpha.to(0, ISLAND.fade);
-        if (c.pose) c.s.to(c.pose.s * 0.94, ISLAND.card);
+        c.alpha.to(0, SP().fade);
+        if (c.pose) c.s.to(c.pose.s * 0.94, SP().card);
       }
       if (red) {
         c.x.jump(c.x.target);
         c.y.jump(c.y.target);
         c.s.jump(c.s.target);
         c.lift.jump(c.lift.target);
+        c.fall.jump(c.fall.target);
       }
       const a = c.x.step(dt), b = c.y.step(dt), d = c.s.step(dt), e = c.lift.step(dt), g = c.press.step(dt), h = c.alpha.step(dt);
-      if (a || b || d || e || g || h) moving = true;
+      const fl = c.fall.step(dt);
+      if (a || b || d || e || g || h || fl) moving = true;
+      if (deckR6 && L.phase === 'leaving' && ci !== L.chosen && c.fall.target !== 1) moving = true; // waiting to fall
       if (exiting && !h && c.alpha.x <= 0.002) {
         L.cards.delete(key);
         queueMicrotask(() => release(key));
@@ -274,12 +332,37 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
       const dpv = L.dp.x;
       const shade = Math.min(0.5, Math.abs(pose.d) * 0.07 + (Math.abs(pose.d) > 0.5 ? 0.06 : 0)) * dpv;
       const side = smooth(clamp(pose.d, 0, 1));
-      const key2 = `${pose.x.toFixed(2)}|${pose.y.toFixed(2)}|${sc.toFixed(5)}|${z}|${dpv.toFixed(3)}|${shade.toFixed(3)}|${side.toFixed(3)}|${c.alpha.x.toFixed(3)}`;
+      // r6 depth: turned toward the focus by distance, pushed back in z, leaning with the scrub;
+      // all of it weighted by (1 - growth) so a card that becomes the page is flat at the end
+      let ry = 0;
+      let tz = 0;
+      let alpha = c.alpha.x;
+      let ty = pose.y;
+      if (deckR6) {
+        const ad = Math.abs(pose.d);
+        const flat = 1 - smooth(p);
+        const sg = Math.sign(pose.d);
+        // Cover Flow's sense: a card's inner edge recedes behind the focus, its outer edge comes forward
+        ry = (-sg * (DEPTH.turn * smooth(Math.min(ad, 1)) + DEPTH.turnFar * smooth(clamp(ad - 1, 0, 2) / 2)) + L.lean.x) * flat;
+        tz = -(DEPTH.z * smooth(Math.min(ad, 1)) + DEPTH.zFar * Math.min(Math.max(ad - 1, 0), 3)) * flat + c.lift.x * 26;
+        const fall = c.fall.x;
+        if (fall > 0.0005) {
+          tz -= fall * 460;
+          ty += fall * 26;
+          alpha *= 1 - smooth(fall / 0.85);
+        }
+      }
+      const key2 = `${pose.x.toFixed(2)}|${ty.toFixed(2)}|${sc.toFixed(5)}|${z}|${dpv.toFixed(3)}|${shade.toFixed(3)}|${side.toFixed(3)}|${alpha.toFixed(3)}|${ry.toFixed(2)}|${tz.toFixed(1)}`;
       if (key2 === c.written) continue;
       c.written = key2;
       const st = c.el.style;
-      st.transform = `translate3d(${pose.x.toFixed(2)}px,${pose.y.toFixed(2)}px,0) scale(${k.toFixed(5)})`;
-      st.opacity = c.alpha.x > 0.998 ? '' : c.alpha.x.toFixed(3);
+      if (deckR6 && (Math.abs(ry) > 0.01 || Math.abs(tz) > 0.05)) {
+        // about the card's centre: the box is the page at the normal card scale (w0 × h0)
+        const w0 = P.w * m.sn;
+        const h0 = P.h * m.sn;
+        st.transform = `translate3d(${(pose.x + (k * w0) / 2).toFixed(2)}px,${(ty + (k * h0) / 2).toFixed(2)}px,${tz.toFixed(1)}px) rotateY(${ry.toFixed(2)}deg) scale(${k.toFixed(5)}) translate(${(-w0 / 2).toFixed(2)}px,${(-h0 / 2).toFixed(2)}px)`;
+      } else st.transform = `translate3d(${pose.x.toFixed(2)}px,${ty.toFixed(2)}px,0) scale(${k.toFixed(5)})`;
+      st.opacity = alpha > 0.998 ? '' : Math.max(0, alpha).toFixed(3);
       if (c.z !== z) {
         st.zIndex = String(z);
         c.z = z;
@@ -348,12 +431,19 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
     if (L.surface) railFrame(L.surface, lay);
 
     // done? the chosen card is the page, the rail is the capsule, the native view is the chosen tab
+    if (L.phase === 'leaving' && L.fadeWait) {
+      const swappedNow = L.s.activeTabId === L.target.tab && now - L.activatedAt > 60;
+      if (swappedNow || now - L.activatedAt > 700) {
+        L.fadeWait = false;
+        L.fade.to(0, SP().fade);
+      }
+    }
     if (L.phase === 'leaving') {
       const key = L.chosenKey;
       const c = L.cards.get(key);
       // grown: within a third of a pixel of the page rect, everywhere (the spring's tail is invisible)
       const grown = !c || L.fade.target === 0 || (Math.abs(c.x.x - L.page.x) < 0.34 && Math.abs(c.y.x - L.page.y) < 0.34 && Math.abs(c.s.x - 1) * Math.max(L.page.w, L.page.h) < 0.34 && Math.abs(c.s.v) < 0.02);
-      const faded = L.fade.target !== 0 || L.fade.x <= 0.002;
+      const faded = (L.fade.target !== 0 && !L.fadeWait) || L.fade.x <= 0.002;
       const railHome = !L.surface || L.surface.phase === 'closed';
       const tab = L.target.tab ? L.s.tabs.find((t) => t.id === L.target.tab) : null;
       const swapped = !L.target.tab || (L.s.activeTabId === L.target.tab && now - L.activatedAt > 140);
@@ -512,6 +602,7 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
       setThumbs(map);
       const wasLeaving = L.phase === 'leaving';
       L.phase = 'open';
+      L.fadeWait = false;
       L.chosen = -1;
       L.chosenKey = '';
       L.after = null;
@@ -546,13 +637,15 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
             c.hold = t0 + (i === a ? 0 : 40 + Math.abs(i - a) * 14);
           }
           c.alpha.jump(1);
+          c.fall.jump(0);
         });
         if (!hasThumb || reduced()) {
           L.fade.jump(0);
-          L.fade.to(1, ISLAND.fade);
+          L.fade.to(1, SP().fade);
         } else L.fade.jump(1);
       }
-      L.dp.to(1, ISLAND.card);
+      if (wasLeaving) for (const c of L.cards.values()) c.fall.to(0, SP().card); // back into the fan
+      L.dp.to(1, SP().card);
       L.rail.to(1, { stiffness: 380, damping: 39 });
       L.surface?.open({ w: railWidth(), h: RAIL_H });
       kick();
@@ -604,20 +697,28 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
         L.target = { tab: '', space: card.space.id };
         void send({ type: 'space.switch', id: card.space.id });
       }
-      L.f.to(index, ISLAND.scrub);
+      L.f.to(index, SP().scrub);
+      if (deckR6) {
+        const now = performance.now();
+        L.model.cards.forEach((x, i) => {
+          if (i !== index) cardLive(x.key).fallAt = now + 20 + Math.min(Math.abs(i - index), 6) * 22;
+        });
+      }
       const c = cardLive(card.key);
       const P = L.page;
       const hasThumb = card.kind === 'tab' && !!card.tab && thumbsRef.current.has(card.tab.id);
       if (reduced() || !hasThumb) {
-        // nothing true to grow into the page: cross-fade the deck away over the live page
-        L.fade.to(0, ISLAND.fade);
+        // nothing true to grow into the page: cross-fade the deck away over the live page (r6:
+        // once the chosen tab is the live page, so the old page never shows through the fade)
+        if (deckR6 && L.target.tab && L.s.activeTabId !== L.target.tab) L.fadeWait = true;
+        else L.fade.to(0, SP().fade);
       } else {
-        c.x.to(P.x, ISLAND.grow);
-        c.y.to(P.y, ISLAND.grow);
-        c.s.to(1, ISLAND.grow);
+        c.x.to(P.x, SP().grow);
+        c.y.to(P.y, SP().grow);
+        c.s.to(1, SP().grow);
         c.lift.to(0);
       }
-      L.dp.to(0, ISLAND.fade);
+      L.dp.to(0, SP().fade);
       L.rail.to(0, { stiffness: 1100, damping: 66 });
       L.surface?.close();
       kick();
@@ -687,7 +788,7 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') {
         e.preventDefault();
         const to = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : clamp(cur + (e.key === 'ArrowRight' ? 1 : -1), 0, n - 1);
-        L.f.to(to, ISLAND.scrub);
+        L.f.to(to, SP().scrub);
         kick();
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -705,10 +806,20 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
       e.preventDefault();
       const n = L.model.cards.length;
       const dv = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / 90;
-      L.f.to(clamp(L.f.target + dv, -0.3, n - 0.7), { stiffness: 520, damping: 46 });
+      if (deckR6) {
+        // UIScrollView's rubber band past either end: the farther you push, the less it gives
+        if (!L.wheelOn) L.wheelRaw = L.f.target;
+        L.wheelOn = true;
+        const max = n - 1;
+        L.wheelRaw = clamp(L.wheelRaw + dv, -3, max + 3);
+        const r = L.wheelRaw;
+        const t = r < 0 ? -rubberBand(-r, 0.9) : r > max ? max + rubberBand(r - max, 0.9) : r;
+        L.f.to(t, { stiffness: 520, damping: 46 });
+      } else L.f.to(clamp(L.f.target + dv, -0.3, n - 0.7), { stiffness: 520, damping: 46 });
       window.clearTimeout(L.wheelT);
       L.wheelT = window.setTimeout(() => {
-        L.f.to(clamp(Math.round(L.f.target), 0, n - 1), ISLAND.scrub);
+        L.wheelOn = false;
+        L.f.to(clamp(Math.round(L.f.target), 0, n - 1), SP().scrub);
         kick();
       }, 130);
       kick();
@@ -735,7 +846,7 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
     const cardEl = (e.target as HTMLElement).closest<HTMLElement>('[data-card]');
     L.drag = { x0: e.clientX, f0: L.f.x, moved: false, samples: [{ t: performance.now(), y: L.f.x }], key: cardEl?.dataset.card ?? null, id: e.pointerId };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    if (cardEl) cardLive(cardEl.dataset.card!).press.to(1, ISLAND.lift);
+    if (cardEl) cardLive(cardEl.dataset.card!).press.to(1, SP().lift);
     kick();
   };
   const onPointerMove = (e: React.PointerEvent) => {
@@ -745,7 +856,7 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
     const dx = e.clientX - d.x0;
     if (!d.moved && Math.abs(dx) > 4) {
       d.moved = true;
-      if (d.key) cardLive(d.key).press.to(0, ISLAND.lift);
+      if (d.key) cardLive(d.key).press.to(0, SP().lift);
     }
     if (d.moved) {
       const f = dragFocus(d.f0, dx, metricsRef.current.step, L.model.cards.length);
@@ -760,7 +871,7 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
     const d = L.drag;
     if (!d || d.id !== e.pointerId) return;
     L.drag = null;
-    if (d.key) cardLive(d.key).press.to(0, ISLAND.lift);
+    if (d.key) cardLive(d.key).press.to(0, SP().lift);
     if (!d.moved) {
       if (d.key) {
         const i = L.model.cards.findIndex((c) => c.key === d.key);
@@ -770,16 +881,18 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
       return;
     }
     const v = reduced() ? 0 : releaseVelocity(d.samples);
-    const to = projectFocus(L.f.x, v, L.model.cards.length);
+    const to = deckR6
+      ? clamp(Math.round(L.f.x + projectDistance(clamp(v, -40, 40), DECELERATION.normal)), 0, Math.max(0, L.model.cards.length - 1))
+      : projectFocus(L.f.x, v, L.model.cards.length);
     L.f.v = v;
-    L.f.to(to, ISLAND.scrub);
+    L.f.to(to, SP().scrub);
     kick();
   };
 
   const hover = (key: string, on: boolean) => {
     const L = live.current;
     if (L.phase !== 'open') return;
-    cardLive(key).lift.to(on ? 1 : 0, ISLAND.lift);
+    cardLive(key).lift.to(on ? 1 : 0, SP().lift);
     kick();
   };
 
@@ -849,7 +962,7 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
                 const L = live.current;
                 const i = L.model.cards.findIndex((c) => c.space?.id === g.space.id);
                 if (i >= 0) {
-                  L.f.to(i, ISLAND.scrub);
+                  L.f.to(i, SP().scrub);
                   kick();
                 }
               }}>
@@ -863,7 +976,7 @@ export function Deck({ s, seq, closeReq, onDone }: DeckProps) {
               <button key={c.key} className="deck-tick" data-i={i} tabIndex={-1}
                 style={{ left: k * 24 + model.groupStarts.filter((b) => i >= b).length * 10 }}
                 onClick={() => {
-                  live.current.f.to(i, ISLAND.scrub);
+                  live.current.f.to(i, SP().scrub);
                   kick();
                 }}>
                 {NUM(c.no)}

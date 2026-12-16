@@ -6,6 +6,13 @@
 // geometry of the growing body. Closing mirrors opening (sink, then narrow), and the overlay is
 // released only once the body is back on the capsule. One field for addresses, search, tabs,
 // history, commands and feature rows; ranking in ./ranking.ts.
+//
+// r6 (settings.motionSet, notes/r6-motion.md): the body opens on R6 springs with the width leading
+// by 50 ms; rows arrive in a 15 ms stagger, each still revealed by the body's geometry, rising
+// 10 px on R6.row; the highlight glides on R6.glide; typing re-ranks with FLIP (a row that stays
+// moves from where it was to where it now is, keeping its speed; new rows arrive in a 12 ms
+// stagger); choosing a tab, favourite or address sends the chosen row's title travelling to the
+// capsule's host position while the body folds back, where it becomes the new host.
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { HistoryEntry, PaletteMode, WindowSnapshot } from '../../shared/types';
@@ -14,11 +21,11 @@ import { isMac, query, send } from '../lib/bridge';
 import { featureCommands } from '../features';
 import { Icon, type IconName } from '../icons/Icon';
 import { GROUP_LABEL, inlineCompletion, rank, type CommandId, type PaletteItem } from './ranking';
-import { onFrame, reduced } from '../lib/motion';
+import { isR6, onFrame, reduced } from '../lib/motion';
 import { Spring } from '../lib/spring';
 import { onAnchor } from '../lib/anchor';
 import { IslandSurface } from '../island/surface';
-import { ISLAND } from '../island/springs';
+import { ISLAND, R6, R6_STAGGER } from '../island/springs';
 import { clamp, lerp, smooth } from '../island/geometry';
 import { SiteMark, capsuleLabel } from '../island/face';
 import { faceStart, homeRect, MARK_COL, TEXT_COL } from './face';
@@ -29,6 +36,26 @@ const PW = 680; // palette width
 const FIELD = 44; // the field row: the capsule's own row, so the host does not move vertically
 const FOOT = 36;
 const PAD = 6; // list padding
+
+/** r6: one row's own motion (keyed by the row's item key). */
+interface RowMotion {
+  /** FLIP offset (px) from the row's layout top, gliding to 0 on R6.flip. */
+  y: Spring;
+  /** Arrival 0..1 on R6.row, started at `at` (ms, performance.now). */
+  a: Spring;
+  at: number;
+  top: number;
+}
+
+/** r6: the chosen row on its way to the capsule's host. */
+interface Flyer {
+  el: HTMLDivElement;
+  title: HTMLElement;
+  host: HTMLElement;
+  mark: HTMLElement;
+  from: { tx: number; ty: number; mx: number; my: number };
+  p: Spring;
+}
 
 interface Props {
   s: WindowSnapshot;
@@ -142,11 +169,16 @@ export function Palette({ s, mode, initial, seq, onClosed }: Props) {
     leaving: false,
     hlY: new Spring(0, ISLAND.width, 0.05),
     hlShown: false,
-    rows: [] as { el: HTMLElement; top: number; h: number }[],
+    rows: [] as { el: HTMLElement; top: number; h: number; key: string }[],
     listH: 0,
     start: faceStart(s.windowId),
     stop: null as null | (() => void),
     closed: false,
+    // r6
+    r6: isR6(),
+    motion: new Map<string, RowMotion>(),
+    openAt: 0,
+    flyer: null as Flyer | null,
   });
 
   /** The list's visible height: its content, up to what fits under the capsule. */
@@ -205,7 +237,24 @@ export function Palette({ s, mode, initial, seq, onClosed }: Props) {
     const listTop = r.y + FIELD;
     put(box, px, listTop, wf);
     const scroll = box?.scrollTop ?? 0;
-    for (const row of L.rows) {
+    if (L.r6) {
+      // r6: geometry reveal × the row's own stagger spring, plus its FLIP offset
+      for (const row of L.rows) {
+        const rm = L.motion.get(row.key);
+        const off = rm ? rm.y.x : 0;
+        const y = listTop + row.top - scroll + off;
+        const g = sf.reveal(y, row.h);
+        const a = rm ? clamp(rm.a.x, 0, 1.2) : 1;
+        // a row in fast transit is quieter, so rows passing each other never read as one smear;
+        // it dips with its speed (not its distance), so the first and last frames are whole
+        const dip = rm ? 1 - 0.62 * smooth(Math.abs(rm.y.v) / 260) : 1;
+        const v = Math.min(g, a) * dip;
+        const ty = off + (1 - Math.min(1, a)) * 10 + (g - 1) * 6;
+        const done = v > 0.999 && Math.abs(ty) < 0.01;
+        row.el.style.transform = done ? '' : `translate3d(0,${ty.toFixed(2)}px,0)`;
+        row.el.style.opacity = v > 0.999 ? '' : Math.max(0, v).toFixed(3);
+      }
+    } else for (const row of L.rows) {
       const y = listTop + row.top - scroll;
       const v = sf.reveal(y, row.h);
       row.el.style.transform = v > 0.999 ? '' : `translate3d(0,${((v - 1) * 6).toFixed(2)}px,0)`;
@@ -219,6 +268,19 @@ export function Palette({ s, mode, initial, seq, onClosed }: Props) {
     if (sc2) sc2.style.opacity = L.scrim.x < 0.002 ? '0' : L.scrim.x.toFixed(3);
     // the one highlight, gliding between rows
     if (hl.current) hl.current.style.transform = `translate3d(0,${L.hlY.x.toFixed(2)}px,0)`;
+    // r6: the chosen row travelling to the capsule's host (it replaces the palette's own face)
+    const fl = L.flyer;
+    if (fl) {
+      for (const el of [mark, host, glyph]) if (el) (el as HTMLElement).style.opacity = '0';
+      const t = clamp(fl.p.x, 0, 1.05);
+      const to = L.start; // live: the capsule re-centres as its host changes width
+      const k = smooth(Math.min(1, t));
+      fl.title.style.transform = `translate3d(${lerp(fl.from.tx, to.host.x, k).toFixed(2)}px,${lerp(fl.from.ty, to.host.y - 1, k).toFixed(2)}px,0) scale(${lerp(1, 12.5 / 13.5, k).toFixed(4)})`;
+      fl.title.style.opacity = (1 - smooth((t - 0.12) / 0.4)).toFixed(3);
+      fl.host.style.transform = `translate3d(${lerp(fl.from.tx, to.host.x, k).toFixed(2)}px,${lerp(fl.from.ty + 1, to.host.y, k).toFixed(2)}px,0) scale(${lerp(13.5 / 12.5, 1, k).toFixed(4)})`;
+      fl.host.style.opacity = smooth((t - 0.3) / 0.4).toFixed(3);
+      fl.mark.style.transform = `translate3d(${lerp(fl.from.mx, to.mark.x, k).toFixed(2)}px,${lerp(fl.from.my, to.mark.y, k).toFixed(2)}px,0)`;
+    }
   }, [mode]);
   const frameRef = useRef(frame);
   frameRef.current = frame;
@@ -235,6 +297,25 @@ export function Palette({ s, mode, initial, seq, onClosed }: Props) {
       for (const sp of springs) {
         if (red && sp !== L.scrim) sp.jump(sp.target);
         if (sp.step(dt)) moving = true;
+      }
+      if (L.r6) {
+        const now = performance.now();
+        for (const rm of L.motion.values()) {
+          if (rm.a.target !== 1) {
+            if (now >= rm.at) rm.a.to(1, R6.row);
+            else moving = true;
+          }
+          if (red) {
+            rm.a.jump(rm.a.target);
+            rm.y.jump(0);
+          }
+          if (rm.a.step(dt)) moving = true;
+          if (rm.y.step(dt)) moving = true;
+        }
+        if (L.flyer) {
+          if (red) L.flyer.p.jump(1);
+          if (L.flyer.p.step(dt)) moving = true;
+        }
       }
       if (L.surface) frameRef.current(L.surface);
       if (!moving) L.stop = null;
@@ -265,6 +346,7 @@ export function Palette({ s, mode, initial, seq, onClosed }: Props) {
       className: 'pal-surface',
       onFrame: (x) => frameRef.current(x),
       onClosed: () => finish(),
+      r6: L.r6,
     });
     L.surface = sf;
     const off = onAnchor(s.windowId, () => {
@@ -277,6 +359,8 @@ export function Palette({ s, mode, initial, seq, onClosed }: Props) {
       L.stop = null;
       sf.destroy();
       L.surface = null;
+      L.flyer?.el.remove();
+      L.flyer = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -286,8 +370,15 @@ export function Palette({ s, mode, initial, seq, onClosed }: Props) {
     const L = live.current;
     L.closed = false;
     L.leaving = false;
-    L.vField.to(1, ISLAND.fade);
-    L.scrim.to(1, ISLAND.fade);
+    L.vField.to(1, L.r6 ? R6.fade : ISLAND.fade);
+    L.scrim.to(1, L.r6 ? R6.fade : ISLAND.fade);
+    if (L.r6) {
+      // every row arrives anew, in a stagger that starts as the body begins to grow down
+      L.motion.clear();
+      L.openAt = performance.now() + 60;
+      L.flyer?.el.remove();
+      L.flyer = null;
+    }
     L.surface?.open({ w: Math.min(Math.max(PW, (live.current.surface?.home.w ?? 0)), window.innerWidth - 32), h: targetHeight() });
     kick();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -297,7 +388,26 @@ export function Palette({ s, mode, initial, seq, onClosed }: Props) {
   useLayoutEffect(() => {
     const L = live.current;
     const box = inner.current;
-    L.rows = box ? [...box.querySelectorAll<HTMLElement>('[data-reveal]')].map((el) => ({ el, top: el.offsetTop, h: el.offsetHeight })) : [];
+    L.rows = box ? [...box.querySelectorAll<HTMLElement>('[data-reveal]')].map((el, i) => ({ el, top: el.offsetTop, h: el.offsetHeight, key: el.dataset.key ?? `#${i}` })) : [];
+    if (L.r6 && !closing) {
+      // FLIP: a row that stays moves from where it was seen; a new row arrives in a stagger
+      const now = performance.now();
+      const seen = new Set<string>();
+      let fresh = 0;
+      const opening = now < L.openAt + 200;
+      L.rows.forEach((row, i) => {
+        seen.add(row.key);
+        const rm = L.motion.get(row.key);
+        if (rm) {
+          if (rm.top !== row.top) rm.y.shift(rm.top - row.top).to(0, R6.flip);
+          rm.top = row.top;
+        } else {
+          const at = opening ? Math.max(now, L.openAt) + i * R6_STAGGER : now + fresh++ * 12;
+          L.motion.set(row.key, { y: new Spring(0, R6.flip, 0.05), a: new Spring(0, R6.row, 0.002), at, top: row.top });
+        }
+      });
+      for (const k of [...L.motion.keys()]) if (!seen.has(k)) L.motion.delete(k);
+    }
     L.listH = box ? box.offsetHeight : 0;
     if (list.current) list.current.style.height = `${Math.min(L.listH, listMax())}px`;
     const c = content.current;
@@ -317,7 +427,7 @@ export function Palette({ s, mode, initial, seq, onClosed }: Props) {
         h.style.height = `${row.offsetHeight}px`;
         h.style.visibility = '';
         if (!L.hlShown) L.hlY.jump(row.offsetTop);
-        else L.hlY.to(row.offsetTop);
+        else L.hlY.to(row.offsetTop, L.r6 ? R6.glide : undefined);
         L.hlShown = true;
       }
     }
@@ -335,13 +445,53 @@ export function Palette({ s, mode, initial, seq, onClosed }: Props) {
       L.leaving = true;
       L.mv.to(0, { stiffness: 900, damping: 60 });
       input.current?.blur();
-      L.vField.to(0, ISLAND.fade);
-      L.scrim.to(0, ISLAND.fade);
+      L.vField.to(0, L.r6 ? R6.fade : ISLAND.fade);
+      L.scrim.to(0, L.r6 ? R6.fade : ISLAND.fade);
       L.surface?.close();
       kick();
     },
     [kick],
   );
+
+  /**
+   * r6: the chosen row's title (and mark) travel to where the capsule draws its host (and mark),
+   * crossfading into the new host text in the capsule's own type on the way. Drawn above the body
+   * (outside its clip), so the folding body never cuts it.
+   */
+  const launchFlyer = (item: PaletteItem, label: string) => {
+    const L = live.current;
+    const lay = layer.current;
+    if (!L.r6 || reduced() || !lay || !label) return;
+    const i = items.indexOf(item);
+    const row = inner.current?.querySelector<HTMLElement>(`[data-index="${i}"]`);
+    const t = row?.querySelector<HTMLElement>('.pal-title');
+    const ic = row?.querySelector<HTMLElement>('.pal-icon');
+    if (!row || !t || !ic) return;
+    const tr = t.getBoundingClientRect();
+    const ir = ic.getBoundingClientRect();
+    const el = document.createElement('div');
+    el.className = 'pal-flyer';
+    const title = document.createElement('span');
+    title.className = 'pal-title pal-fly-title';
+    title.textContent = item.title;
+    title.style.maxWidth = `${tr.width}px`;
+    const host = document.createElement('span');
+    host.className = 'isl-host pal-fly-host';
+    host.textContent = label;
+    const mark = ic.cloneNode(true) as HTMLElement;
+    mark.classList.add('pal-fly-mark');
+    el.append(mark, title, host);
+    lay.append(el);
+    L.flyer?.el.remove();
+    L.flyer = {
+      el, title, host, mark,
+      from: { tx: tr.left, ty: tr.top + (tr.height - 16.2) / 2, mx: ir.left, my: ir.top },
+      p: new Spring(0, R6.width, 0.001).to(1),
+    };
+    row.style.visibility = 'hidden'; // the row has left its place: never two copies
+  };
+  const labelForUrl = (url: string | undefined) =>
+    url && /^https?:/i.test(url) ? capsuleLabel({ kind: 'web', page: null, url }) : '';
 
   // ── running ──
   const run = (item: PaletteItem | undefined, newTab: boolean) => {
@@ -350,14 +500,22 @@ export function Palette({ s, mode, initial, seq, onClosed }: Props) {
     switch (a.kind) {
       case 'navigate':
         if (mode === 'current' && activeTab && !newTab) void send({ type: 'tab.navigate', id: activeTab.id, input: a.input });
-        else void send({ type: 'tab.new', url: a.input });
+        else {
+          void send({ type: 'tab.new', url: a.input });
+          // (in place, the capsule keeps the old host until the navigation commits: no travel then)
+          launchFlyer(item, labelForUrl(item.url));
+        }
         return close(true);
-      case 'switchTab':
+      case 'switchTab': {
         // The native page swaps under the closing body: one page carries the move, the other is gone.
         void send({ type: 'tab.activate', id: a.id });
+        const to = s.tabs.find((x) => x.id === a.id) ?? null;
+        launchFlyer(item, to ? capsuleLabel(to) : '');
         return close(true);
+      }
       case 'favorite':
         void send({ type: 'favorite.open', id: a.id });
+        launchFlyer(item, labelForUrl(item.url));
         return close(true);
       case 'space':
         void send({ type: 'space.switch', id: a.id });
@@ -508,13 +666,13 @@ export function Palette({ s, mode, initial, seq, onClosed }: Props) {
           <div className="pal-list-inner" ref={inner}>
             <div className="pal-hl" ref={hl} aria-hidden="true" />
             {naming ? (
-              <p className="pal-note" data-reveal>
+              <p className="pal-note" data-reveal data-key="note:space">
                 A space keeps its own tabs, favorites and note. Cookies and sign-ins are shared with your other spaces.
               </p>
             ) : (
               <>
                 {items.length === 0 && !pending && (
-                  <p className="pal-note" data-reveal>Type an address or a search. History stays on this computer.</p>
+                  <p className="pal-note" data-reveal data-key="note:empty">Type an address or a search. History stays on this computer.</p>
                 )}
                 {items.map((item, i) => {
                   const prev = items[i - 1];
@@ -522,7 +680,7 @@ export function Palette({ s, mode, initial, seq, onClosed }: Props) {
                   return (
                     <Fragment key={item.key}>
                       {heading && (
-                        <div className="pal-group" role="presentation" data-reveal>
+                        <div className="pal-group" role="presentation" data-reveal data-key={`g:${item.group}`}>
                           {GROUP_LABEL[item.group]}
                           {item.group === 'history' && !s.privateMode && <span className="pal-group-note">on this computer</span>}
                         </div>
@@ -593,6 +751,7 @@ function Row({
       id={`pi-${index}`}
       data-index={index}
       data-reveal
+      data-key={item.key}
       role="option"
       aria-selected={selected}
       className="pal-row"

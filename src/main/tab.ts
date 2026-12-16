@@ -9,6 +9,11 @@ import type { WindowController } from './window';
 import { featuresTabWired } from './features';
 import { browser } from './browser';
 import { showPageContextMenu } from './menus';
+import { count, mark } from './engine/perf';
+import { cleanThemeColor, medianTone } from './engine/tone';
+
+/** Set by QA scripts: answer native dialogs without showing them (never set in normal use). */
+const QA_NO_DIALOGS = !!process.env.FORMA_QA_NO_DIALOGS;
 
 export interface TabInit {
   id?: string;
@@ -58,6 +63,12 @@ export function webPreferences(session: Session): WebPreferences {
     spellcheck: true,
     disableDialogs: false,
   };
+}
+
+/** Run a page load now, or once FORMA's proxy choice is in force (only the first ~0.2 s of a run). */
+function whenNetReady(fn: () => void): void {
+  if (browser.netIsReady) fn();
+  else void browser.netReady.then(fn);
 }
 
 export class Tab {
@@ -133,7 +144,9 @@ export class Tab {
         const entries = this.entries;
         const index = Math.min(this.entryIndex ?? entries.length - 1, entries.length - 1);
         this.entries = undefined;
-        view.webContents.navigationHistory.restore({ entries, index }).catch(() => this.load(this.url));
+        whenNetReady(() => {
+          if (this.view === view && !view.webContents.isDestroyed()) view.webContents.navigationHistory.restore({ entries, index }).catch(() => this.load(this.url));
+        });
       } else if (this.url) {
         this.load(this.url);
       }
@@ -150,9 +163,12 @@ export class Tab {
     this.url = url;
     const cached = browser.store.favicon(hostOf(url));
     if (cached) this.favicon = cached;
-    const wc = this.ensureView().webContents;
-    wc.loadURL(url).catch(() => {
-      /* failures are reported through did-fail-load */
+    const view = this.ensureView();
+    whenNetReady(() => {
+      if (this.view !== view || view.webContents.isDestroyed()) return; // closed or slept meanwhile
+      view.webContents.loadURL(url).catch(() => {
+        /* failures are reported through did-fail-load */
+      });
     });
     this.win.changed();
   }
@@ -170,6 +186,10 @@ export class Tab {
 
   private wire(wc: WebContents, wired: WebContentsView): void {
     const changed = () => this.win.changed();
+    // Startup timing for qa-perf (the first web page of the run; first call per name wins).
+    wc.once('did-navigate', () => mark('firstPageCommit'));
+    wc.once('dom-ready', () => mark('firstPageDomReady'));
+    wc.once('did-finish-load', () => mark('firstPageLoaded'));
     featuresTabWired(this, wc);
     wc.on('focus', () => this.win.paneFocused(this));
 
@@ -189,6 +209,8 @@ export class Tab {
       const background = details.disposition === 'background-tab';
       return {
         action: 'allow',
+        // A tab opened from this one stays when this one closes (Electron closes it by default).
+        outlivesOpener: true,
         createWindow: (options) => {
           const child = this.win.adoptPopup(this, options, background);
           return child;
@@ -211,11 +233,22 @@ export class Tab {
       changed();
       this.win.tabLoaded(this);
     });
+    // r6: the page's top colour for the capsule (TabSnapshot.tone). After a load, again once late
+    // paint has settled, and after in-page navigations; see sampleTone().
+    wc.on('did-finish-load', () => {
+      this.sampleTone(wc, 0);
+      this.sampleTone(wc, 700);
+    });
+    wc.on('did-change-theme-color', (_e, color) => {
+      this.toneMeta = cleanThemeColor(color);
+      changed();
+    });
     wc.on('did-start-navigation', (details) => {
       if (!details.isMainFrame || details.isSameDocument) return;
       if (this.error && details.url !== this.error.url) this.error = null;
     });
     wc.on('did-navigate', (_e, url) => {
+      this.toneMeta = null; // a new document declares its own (did-change-theme-color follows)
       const hostChanged = hostOf(url) !== hostOf(this.url);
       this.url = url;
       this.error = null;
@@ -227,6 +260,7 @@ export class Tab {
     });
     wc.on('did-navigate-in-page', (_e, url, isMainFrame) => {
       if (!isMainFrame) return;
+      this.sampleTone(wc, 300);
       this.url = url;
       if (!this.win.privateMode) browser.store.recordVisit(url, wc.getTitle());
       changed();
@@ -260,6 +294,13 @@ export class Tab {
       this.audible = false;
       changed();
     });
+    // A page stuck in a script: offer to wait or to stop it (Chromium's "Page unresponsive").
+    // Asked only while the tab is on screen; the dialog closes by itself if the page recovers.
+    wc.on('unresponsive', () => this.askUnresponsive(wc));
+    wc.on('responsive', () => {
+      this.hangPrompt?.abort();
+      this.hangPrompt = null;
+    });
     wc.on('audio-state-changed', (e) => {
       this.audible = e.audible;
       changed();
@@ -290,6 +331,50 @@ export class Tab {
       this.win.detachView(wired);
       // Either our close finished, or the page closed itself (window.close() in a popup).
       this.win.removeTab(this);
+    });
+  }
+
+  private hangPrompt: AbortController | null = null;
+
+  private askUnresponsive(wc: WebContents): void {
+    if (this.hangPrompt || wc.isDestroyed() || !this.win.isOnScreen(this)) return;
+    count('hangPrompts');
+    const ctl = new AbortController();
+    this.hangPrompt = ctl;
+    // QA runs never put a native dialog on the screen: they answer "Stop page" (qa-daily.mjs).
+    const ask = QA_NO_DIALOGS
+      ? Promise.resolve({ response: 1 })
+      : dialog.showMessageBox(this.win.window, {
+          type: 'warning',
+          buttons: ['Wait', 'Stop page'],
+          defaultId: 0,
+          cancelId: 0,
+          title: 'Page not responding',
+          message: `${hostOf(this.url) || 'This page'} is not responding.`,
+          detail: 'You can wait for it, or stop the page. Stopping it ends the page; reload it from the tab afterwards. Other tabs are not affected.',
+          noLink: true,
+          signal: ctl.signal,
+        });
+    void ask
+      .then(({ response }) => {
+        if (this.hangPrompt !== ctl) return; // the page recovered and the dialog was closed
+        this.hangPrompt = null;
+        // Ending the renderer shows the tab's "stopped working" page with a Reload button.
+        if (response === 1 && !wc.isDestroyed()) wc.forcefullyCrashRenderer();
+      })
+      .catch(() => {
+        if (this.hangPrompt === ctl) this.hangPrompt = null;
+      });
+  }
+
+  /** The system print dialog for this page (Ctrl+P, the page menu, or the page's own window.print()). */
+  print(): void {
+    const wc = this.webContents;
+    if (!wc || this.kind !== 'web' || this.crashed) return;
+    count('printRequests');
+    if (QA_NO_DIALOGS) return; // QA runs never open the OS print dialog
+    wc.print({ silent: false, printBackground: true }, () => {
+      /* cancelled or failed: nothing to do, the OS dialog said so */
     });
   }
 
@@ -397,7 +482,51 @@ export class Tab {
     this.win.changed();
   }
 
+  /** r6: the page's top colour (see TabSnapshot.tone). */
+  toneEdge: string | null = null;
+  toneMeta: string | null = null;
+  private toneAt = 0;
+  private toneTimers = new Set<ReturnType<typeof setTimeout>>();
+
+  /**
+   * Sample the top 2 px row of the page in `delayMs` (a tiny capture, read as pixels and reduced to
+   * one median colour; nothing else is kept). Only while the page is on screen (a detached view
+   * captures empty); a tab that loaded in the background is sampled when it is shown.
+   */
+  sampleTone(wc: WebContents, delayMs: number): void {
+    const run = async () => {
+      if (wc.isDestroyed() || this.webContents !== wc || this.crashed || this.kind !== 'web') return;
+      const view = this.view;
+      const width = view?.getBounds().width ?? 0;
+      if (!view || width <= 0) return;
+      if (!this.win.isOnScreen(this)) return;
+      this.toneAt = Date.now();
+      const img = await wc.capturePage({ x: 0, y: 0, width, height: 2 }).catch(() => null);
+      if (!img || img.isEmpty() || wc.isDestroyed() || this.webContents !== wc) return;
+      const size = img.getSize();
+      const edge = medianTone(img.toBitmap(), size.width * size.height);
+      if (edge && edge !== this.toneEdge) {
+        this.toneEdge = edge;
+        this.win.changed();
+      }
+    };
+    if (delayMs <= 0) return void run();
+    const t = setTimeout(() => {
+      this.toneTimers.delete(t);
+      void run();
+    }, delayMs);
+    this.toneTimers.add(t);
+  }
+
+  /** The tab became active: re-sample if the colour is older than 2 s (scrolling or late paint). */
+  refreshTone(): void {
+    const wc = this.webContents;
+    if (wc && Date.now() - this.toneAt > 2000) this.sampleTone(wc, 150);
+  }
+
   dropView(): void {
+    for (const t of this.toneTimers) clearTimeout(t);
+    this.toneTimers.clear();
     const view = this.view;
     if (!view) return;
     this.view = null;
@@ -448,6 +577,7 @@ export class Tab {
       zoom: this.zoom,
       frameWidth: this.frameWidth,
       openedAt: this.openedAt,
+      tone: this.kind === 'web' && !this.sleeping && !this.crashed ? { edge: this.toneEdge, meta: this.toneMeta } : null,
     };
   }
 }

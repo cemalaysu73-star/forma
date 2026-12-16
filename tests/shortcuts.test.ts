@@ -140,3 +140,24 @@ describe('registry', () => {
     }
   });
 });
+
+describe('r6 daily-driver keys', () => {
+  it('Ctrl+P prints, Ctrl+U shows the source', () => {
+    expect(win(key('p', { control: true }))).toEqual({ action: 'page.print' });
+    expect(win(key('u', { control: true }))).toEqual({ action: 'nav.source' });
+    expect(mac(key('p', { meta: true }))).toEqual({ action: 'page.print' });
+  });
+  it('Ctrl+PageDown/PageUp cycle tabs, Ctrl+F4 closes one', () => {
+    expect(win(key('PageDown', { control: true }))).toEqual({ action: 'tab.next' });
+    expect(win(key('PageUp', { control: true }))).toEqual({ action: 'tab.prev' });
+    expect(win(key('F4', { control: true }))).toEqual({ action: 'tab.close' });
+  });
+  it('Alt+D and F6 go to the address', () => {
+    expect(win(key('d', { alt: true }))).toEqual({ action: 'palette.current' });
+    expect(win(key('F6'))).toEqual({ action: 'palette.current' });
+    expect(win(key('F6', { shift: true }))).toBeNull();
+  });
+  it('every action in the matcher is listed in the registry', () => {
+    for (const a of ['page.print', 'nav.source']) expect(SHORTCUTS.some((s) => s.action === a)).toBe(true);
+  });
+});

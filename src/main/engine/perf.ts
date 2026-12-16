@@ -9,7 +9,10 @@ const marks: Record<string, number | string> = {};
 marks.mainEval = Math.round(performance.now() * 10) / 10;
 
 export function mark(name: string): void {
-  if (!(name in marks)) marks[name] = Math.round(performance.now() * 10) / 10;
+  if (!(name in marks)) {
+    marks[name] = Math.round(performance.now() * 10) / 10;
+    noteExternal(name);
+  }
 }
 
 /** Record a value (a count or a short label) under `name`, replacing any earlier one. */
@@ -40,6 +43,11 @@ export async function timedAsync<T>(name: string, fn: () => Promise<T>): Promise
   } finally {
     marks[`${name}Ms`] = Math.round((performance.now() - t) * 10) / 10;
   }
+}
+
+/** Record the main process's external (off-heap) memory in MB as `<name>ExtMB` (qa-perf). */
+export function noteExternal(name: string): void {
+  marks[`${name}ExtMB`] = Math.round(process.memoryUsage().external / 104857.6) / 10;
 }
 
 export function perfMarks(): Readonly<Record<string, number | string>> {
