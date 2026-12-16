@@ -1,0 +1,17 @@
+node_modules/
+out/
+dist/
+*.log
+.qa/
+# local working files (not part of the public repo)
+_bak/
+notes/
+DESIGN.md
+CLAUDE.md
+.claude/
+design/concepts/
+design/r4-*.png
+.env
+.env.*
+*.pem
+*.key

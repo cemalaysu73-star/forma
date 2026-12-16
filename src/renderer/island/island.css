@@ -1,0 +1,102 @@
+/* The island (r5, his pick "Ada"): one machined object that is the whole chrome.
+   Solid near-black body, 1 px machined edge, 1 px inner top light; no blur, no glow.
+   Frozen palette: dark #101111 / sage #C5D8B7, light #F7F7F4 / green #476442. */
+
+:root {
+  --island-r: 22px;       /* outer radius: every surface keeps it */
+  --island-r-in: 14px;    /* rows inside a surface: concentric (R - 8) */
+  --island-r-ctl: 8px;    /* small controls */
+  --island-h: 44px;       /* the capsule's height at rest */
+  --island-band: 56px;    /* the top band the capsule sits in; the page starts below it */
+  --island-close: #c42b1c; /* Windows' own close red: platform convention */
+}
+
+[data-theme='dark'] {
+  --island-ground: #101111;
+  --island-desk: #0c0d0d;   /* the ground under the deck */
+  --island-body: #161717;   /* material */
+  --island-body-2: #1f2020; /* hover inside the island */
+  --island-body-3: #272828; /* press, selected row */
+  --island-edge: #2e2f2f;   /* machined hairline, solid so seams never double */
+  --island-inner: #222323;  /* 1 px inner light under the top edge */
+  --island-rule: #252626;
+  --island-ink: #f1f1ee;
+  --island-ink-2: #a9acaa;
+  --island-ink-3: #8b908d;  /* 5.4:1 on the body */
+  --island-ink-4: #5c615e;
+  --island-accent: #c5d8b7;
+  --island-accent-ink: #101111;
+  --island-sel: rgba(197, 216, 183, 0.24);
+  --island-shadow: 0, 0, 0;
+  --island-shadow-a: 0.36;
+  --island-scrim: 0, 0, 0;
+}
+
+[data-theme='light'] {
+  --island-ground: #f7f7f4;
+  --island-desk: #ececE7;
+  --island-body: #f7f7f4;   /* the ground colour: a shade under white pages, so it reads on them */
+  --island-body-2: #eeeeea;
+  --island-body-3: #e5e5e0;
+  --island-edge: #c2c2bc;
+  --island-inner: #ffffff;
+  --island-rule: #e2e2dc;
+  --island-ink: #151616;
+  --island-ink-2: #4a4e4b;
+  --island-ink-3: #5e625f;
+  --island-ink-4: #9a9d99;
+  --island-accent: #476442;
+  --island-accent-ink: #f7f7f4;
+  --island-sel: rgba(71, 100, 66, 0.16);
+  --island-shadow: 20, 24, 20;
+  --island-shadow-a: 0.42;
+  --island-scrim: 16, 17, 17;
+}
+
+/* 9-slice body (island/body.ts) */
+.island-body { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.island-body i { position: absolute; left: 0; top: 0; display: block; will-change: transform; transform-origin: 0 0; }
+.island-body .b { background: var(--island-body); }
+.island-body .c { width: var(--island-r); height: var(--island-r); } /* sizes set in device px by body.ts */
+.island-body .tl { border-top-left-radius: var(--island-r); border-top: 1px solid var(--island-edge); border-left: 1px solid var(--island-edge); box-shadow: inset 0 1px 0 var(--island-inner); }
+.island-body .tr { border-top-right-radius: var(--island-r); border-top: 1px solid var(--island-edge); border-right: 1px solid var(--island-edge); box-shadow: inset 0 1px 0 var(--island-inner); }
+.island-body .bl { border-bottom-left-radius: var(--island-r); border-bottom: 1px solid var(--island-edge); border-left: 1px solid var(--island-edge); }
+.island-body .br { border-bottom-right-radius: var(--island-r); border-bottom: 1px solid var(--island-edge); border-right: 1px solid var(--island-edge); }
+.island-body .et { width: 1px; height: var(--island-r); border-top: 1px solid var(--island-edge); box-shadow: inset 0 1px 0 var(--island-inner); }
+.island-body .eb { width: 1px; height: var(--island-r); border-bottom: 1px solid var(--island-edge); }
+.island-body .el { width: var(--island-r); height: 1px; border-left: 1px solid var(--island-edge); }
+.island-body .er { width: var(--island-r); height: 1px; border-right: 1px solid var(--island-edge); }
+.island-body .m { width: 1px; height: 1px; }
+.island-body .s { opacity: calc(var(--island-shadow-a) * var(--isl-sh, 1)); }
+/* The cover over the capsule (surface.ts): the body's material and its top hairline, fading in
+   over the chrome capsule that shows through the body while a surface leaves or returns to it. */
+.isl-cover-box { position: absolute; inset: 0; pointer-events: none; }
+.isl-cover {
+  position: absolute; left: 0; top: 0; display: none; will-change: transform, opacity;
+  background: var(--island-body); border-top: 1px solid var(--island-edge); box-shadow: inset 0 1px 0 var(--island-inner);
+}
+
+/* Controls inside the island: hover answers in 0 ms in, 160 ms out; press 0.94 in 70 ms;
+   release overshoots on cubic-bezier(.25,1.6,.45,1) over 340 ms. */
+.isl-ctl { transition: background-color 160ms linear, color 160ms linear, transform 340ms cubic-bezier(.25, 1.6, .45, 1); }
+.isl-ctl:hover { background: var(--island-body-2); transition-duration: 0s, 0s, 340ms; }
+.isl-ctl:active { transform: scale(.94); background: var(--island-body-3); transition: transform 70ms cubic-bezier(.2, 0, 0, 1), background-color 0s; }
+[data-motion='reduced'] .isl-ctl, [data-motion='reduced'] .isl-ctl:active { transform: none; transition: background-color 0s, color 0s; }
+
+/* ── IslandSurface (surface.ts): body below, content above, clipped to the body ── */
+.isl-surface { position: absolute; inset: 0; pointer-events: none; }
+.isl-content { position: absolute; inset: 0; pointer-events: none; }
+.isl-content > * { pointer-events: auto; }
+
+/* ── the capsule's face (face.tsx): shared by the chrome capsule and the overlay surfaces ── */
+.isl-mark { width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 4px; overflow: hidden; background: #fff; }
+.isl-mark img { width: calc(100% - 3px); height: calc(100% - 3px); display: block; object-fit: contain; }
+.isl-mark-letter { background: var(--island-body-3); color: var(--island-ink-2); font: 600 10px/1 var(--font-sans); }
+.isl-host { font: 450 12.5px/1 var(--font-mono); letter-spacing: 0; color: var(--island-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.isl-host .path { color: var(--island-ink-3); }
+.isl-env { font: 600 9.5px/1 var(--font-mono); letter-spacing: 0.08em; color: var(--island-ink); border: 1px solid var(--island-ink-4); padding: 3px 5px 2px; border-radius: 5px; }
+.isl-count { display: inline-flex; align-items: center; gap: 6px; color: var(--island-ink-2); }
+.isl-count b { font: 500 12.5px/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--island-ink); }
+.isl-count.zero b { color: var(--island-ink-3); }
+.isl-key { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; border: 1px solid var(--island-edge); color: var(--island-ink-2); font: 500 10.5px/1 var(--font-mono); }
+.isl-focus:focus-visible { outline: 2px solid var(--island-accent); outline-offset: 2px; }

@@ -1,0 +1,36 @@
+{
+  "name": "forma-browser",
+  "productName": "FORMA",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A calm, private desktop browser for creative work.",
+  "license": "MPL-2.0",
+  "main": "out/main/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/build.mjs && electron . --enable-features=OverlayScrollbar",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run test"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
+    "esbuild": "^0.28.2",
+    "typescript": "5.9",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@ghostery/adblocker": "^2.20.3",
+    "geist": "^1.10.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tldts-experimental": "^7.6.8"
+  }
+}

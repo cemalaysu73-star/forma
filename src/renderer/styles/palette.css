@@ -1,0 +1,150 @@
+/* The command center as the island growing downward (r5, Ada docked at the top).
+   Geometry, reveal and the hand-off are driven per frame from overlay/Palette.tsx (transforms and
+   opacity only); this file holds the material, type and states. Island tokens: island/island.css. */
+
+.pal-layer { position: fixed; inset: 0; overflow: hidden; }
+.pal-layer[data-closing='true'] .pal-content { pointer-events: none; }
+.pal-layer[data-closing='true'] .pal-content > * { pointer-events: none; }
+
+.pal-scrim { position: absolute; inset: 0; background: rgba(var(--island-scrim), 0.28); opacity: 0; }
+[data-theme='light'] .pal-scrim { background: rgba(var(--island-scrim), 0.16); }
+
+.pal-content > * { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
+
+/* ── the capsule's face, frame 0 identical to the chrome ── */
+.pal-mark, .pal-glyph { width: 16px; height: 16px; }
+.pal-mark > .isl-mark { transition: none; }
+.pal-glyph { display: grid; place-items: center; color: var(--island-ink-2); opacity: 0; visibility: hidden; }
+.pal-glyph svg { width: 15px; height: 15px; }
+.pal-host { transform-origin: 0 50%; pointer-events: none; }
+
+.cap-extras { width: 0; height: var(--island-h); pointer-events: none !important; }
+.cap-extras-in { position: absolute; right: 0; top: 0; height: var(--island-h); display: flex; align-items: center; padding-right: 4px; }
+.cap-x-count { height: 36px; padding: 0 12px 0 10px; }
+.cap-x-div { width: 1px; height: 16px; background: var(--island-edge); margin: 0 4px; }
+.cap-x-wc { width: 34px; height: 36px; display: grid; place-items: center; color: var(--island-ink-3); }
+
+/* ── the field: the host's text, now editable ── */
+.pal-field { height: var(--island-h); display: flex; align-items: center; opacity: 0; }
+.pal-input {
+  width: 440px;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  outline: none;
+  font: 450 14px/1 var(--font-mono);
+  letter-spacing: 0;
+  color: var(--island-ink);
+  caret-color: var(--island-accent);
+}
+.pal-input:focus-visible { outline: none; } /* the caret marks the field; the open island is the focus context */
+.pal-input::placeholder { color: var(--island-ink-4); }
+.pal-input::selection { background: var(--island-sel); color: var(--island-ink); }
+.pal-ghost { position: absolute; left: 0; top: 0; height: 100%; display: flex; align-items: center; white-space: pre; pointer-events: none; font: 450 14px/1 var(--font-mono); color: var(--island-ink-4); }
+.pal-ghost-typed { visibility: hidden; }
+
+.pal-hints { height: var(--island-h); display: flex; align-items: center; gap: 14px; font: 450 11px/1 var(--font-mono); color: var(--island-ink-3); opacity: 0; pointer-events: none !important; }
+.pal-hints > span { display: inline-flex; align-items: center; gap: 4px; }
+.pal-hints .isl-key + .isl-key { margin-left: 0; }
+
+/* ── results ── */
+.pal-list {
+  width: 680px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 6px;
+}
+.pal-list::-webkit-scrollbar { width: 0; }
+.pal-list-inner { position: relative; padding: 2px 8px 6px; isolation: isolate; }
+
+.pal-hl {
+  position: absolute;
+  top: 0;
+  left: 8px;
+  right: 8px;
+  z-index: -1;
+  border-radius: var(--island-r-in);
+  background: var(--island-body-3);
+  box-shadow: inset 0 1px 0 var(--island-inner);
+  pointer-events: none;
+  will-change: transform;
+}
+.pal-list-inner:has(.pal-row:active) .pal-hl { background: var(--island-body-2); }
+[data-theme='light'] .pal-hl { box-shadow: none; }
+
+.pal-group {
+  height: 30px;
+  padding: 6px 0 0 calc(var(--pal-mark, 20px) - 8px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 500 10.5px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--island-ink-3);
+}
+.pal-group-note { text-transform: none; letter-spacing: 0; color: var(--island-ink-4); }
+
+.pal-row {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--pal-text, 45px) - var(--pal-mark, 20px) - 16px);
+  padding: 0 14px 0 calc(var(--pal-mark, 20px) - 8px);
+  border-radius: var(--island-r-in);
+  color: var(--island-ink-2);
+  transition: color 160ms linear;
+}
+.pal-row[aria-selected='true'] { color: var(--island-ink); transition-duration: 0s; }
+.pal-row:active { transform: scale(0.995); }
+
+/* icons on the capsule mark's column, titles on the field's text column */
+.pal-icon { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--island-ink-3); }
+.pal-icon svg { width: 15px; height: 15px; }
+.pal-row[aria-selected='true'] .pal-icon { color: var(--island-ink); }
+.pal-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 380px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 450 13.5px/1.2 var(--font-sans);
+  letter-spacing: -0.003em;
+}
+.pal-title mark { background: none; color: var(--island-ink); font-weight: 560; }
+.pal-sub {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 450 11.5px/1 var(--font-mono);
+  color: var(--island-ink-3);
+}
+.pal-right { margin-left: auto; flex: none; display: flex; align-items: center; gap: 10px; font: 450 11px/1 var(--font-mono); color: var(--island-ink-3); }
+.pal-go { display: inline-flex; align-items: center; gap: 5px; color: var(--island-ink-2); opacity: 0; transition: opacity 160ms linear; }
+.pal-row[aria-selected='true'] .pal-go { opacity: 1; transition-duration: 0s; }
+.pal-hint { white-space: nowrap; }
+.pal-keys { display: inline-flex; gap: 3px; }
+
+.pal-note { margin: 0; padding: 12px 18px 14px calc(var(--pal-text, 45px) - 8px); color: var(--island-ink-3); font: 450 12.5px/1.45 var(--font-sans); max-width: 600px; }
+
+/* ── footer: rides the body's bottom edge ── */
+.pal-foot {
+  width: 680px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  padding: 0 20px 2px var(--pal-mark, 20px);
+  box-shadow: inset 0 1px 0 var(--island-rule);
+  font: 450 11px/1 var(--font-mono);
+  color: var(--island-ink-3);
+  pointer-events: none !important;
+}
+.pal-count { color: var(--island-ink-4); }
+.pal-foot-keys { margin-left: auto; display: flex; gap: 14px; }
+.pal-foot-keys > span { display: inline-flex; align-items: center; gap: 4px; }
+
+[data-motion='reduced'] .pal-row:active { transform: none; }

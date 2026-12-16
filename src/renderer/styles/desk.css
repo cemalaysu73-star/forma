@@ -1,0 +1,421 @@
+/* The drafting table: rulers, the sheet (the page) and its resize grips.
+   Owned by the main session. Tokens only. */
+
+.desk {
+  --ruler: 20px;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template: 'table' minmax(0, 1fr) / minmax(0, 1fr);
+}
+.desk[data-rulers='true'] {
+  grid-template:
+    'corner rx' var(--ruler)
+    'ry table' minmax(0, 1fr)
+    / var(--ruler) minmax(0, 1fr);
+}
+/* The top ruler takes the place of the frame's top inset. */
+.canvas-wrap[data-rulers='true'] { padding-top: 0; }
+
+.table {
+  grid-area: table;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+}
+/* A narrowed sheet lies on the table: a quiet 12 px dot grid shows the surface. */
+.desk[data-framed='true'] .table {
+  background-image: radial-gradient(circle at 1px 1px, var(--line-strong) 1px, transparent 0);
+  background-size: 12px 12px;
+  background-position: center top;
+}
+.table > .canvas {
+  flex: none;
+  width: 100%;
+  transition: width var(--spring-sheet-ms) var(--spring-sheet);
+}
+.desk[data-rulers='true'] .table > .canvas { border-radius: var(--r-xs); }
+.desk[data-dragging] .table > .canvas { transition: none; }
+
+/* ── rulers ── */
+.ruler-corner {
+  grid-area: corner;
+  display: grid;
+  place-items: center;
+  font: 500 9px/1 var(--font-mono);
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+  box-shadow: inset -1px -1px 0 var(--line);
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.ruler {
+  position: relative;
+  overflow: hidden;
+  color: var(--ink-3);
+  user-select: none;
+}
+.ruler-x { grid-area: rx; -webkit-app-region: drag; box-shadow: inset 0 -1px 0 var(--line); }
+.ruler-y { grid-area: ry; box-shadow: inset -1px 0 0 var(--line); }
+
+.ruler-span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--hover);
+  transition: left var(--spring-glide-ms) var(--spring-glide), width var(--spring-glide-ms) var(--spring-glide);
+}
+.desk[data-dragging] .ruler-span,
+.desk[data-dragging] .ruler-x .ruler-ticks { transition: none; }
+.ruler-ticks {
+  position: absolute;
+  top: 0;
+  overflow: visible;
+  shape-rendering: crispEdges;
+  transition: left var(--spring-glide-ms) var(--spring-glide);
+}
+.ruler-ticks path { stroke: currentColor; stroke-width: 1; fill: none; }
+.ruler-ticks .t-minor { opacity: 0.45; }
+.ruler-ticks .t-major { opacity: 0.7; }
+.ruler-ticks text {
+  font: 500 9px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  fill: currentColor;
+}
+
+/* Breakpoints sit on the ruler as small mono tabs; the live one takes the accent. */
+.bp {
+  position: absolute;
+  top: 3px;
+  height: 14px;
+  padding: 0 4px;
+  transform: translateX(-50%);
+  border: 0;
+  border-radius: 3px;
+  background: var(--chrome);
+  color: var(--ink-3);
+  font: 500 9px/14px var(--font-mono);
+  letter-spacing: 0.02em;
+  -webkit-app-region: no-drag;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--d-2) var(--e-out), color var(--d-2), background-color var(--d-2), left var(--spring-glide-ms) var(--spring-glide);
+}
+.ruler-x:hover .bp,
+.bp:focus-visible,
+.bp[data-on='true'],
+.desk[data-dragging] .bp { opacity: 1; }
+.bp:hover { color: var(--ink); background: var(--selected); }
+.bp:active { transform: translateX(-50%) scale(0.96); }
+.bp[data-on='true'] { color: var(--accent-ink, var(--chrome)); background: var(--accent); }
+.bp::after {
+  /* the notch: where the breakpoint falls on the scale */
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -3px;
+  width: 1px;
+  height: 3px;
+  background: currentColor;
+}
+
+/* A detent: the label clicks when a dragged edge lands on its breakpoint. */
+.bp[data-snap] { animation: bp-detent var(--d-3) var(--e-out); color: var(--accent-ink, var(--chrome)); background: var(--accent); }
+@keyframes bp-detent {
+  0% { transform: translateX(-50%) scale(1); }
+  40% { transform: translateX(-50%) scale(1.14); }
+  100% { transform: translateX(-50%) scale(1); }
+}
+.desk[data-snap] .grip-bar { animation: grip-detent var(--d-3) var(--e-out); }
+@keyframes grip-detent {
+  0% { transform: scaleX(1); }
+  40% { transform: scaleX(1.6); }
+  100% { transform: scaleX(1); }
+}
+
+/* The width a breakpoint would give, drawn on the ruler while you point at it. */
+.ruler-ghost {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  border-inline: 1px dashed var(--accent);
+  background: color-mix(in oklab, var(--accent) 10%, transparent);
+  opacity: 0;
+  transition: opacity var(--d-2) var(--e-out), left var(--d-4) var(--e-emph), width var(--d-4) var(--e-emph);
+}
+.ruler-ghost[data-on='true'] { opacity: 1; }
+
+/* The sheet's right edge on the ruler is a handle even when the sheet fills the table. */
+.ruler-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  margin-left: -9px;
+  cursor: ew-resize;
+  -webkit-app-region: no-drag;
+  transition: left var(--spring-glide-ms) var(--spring-glide);
+}
+.ruler-edge::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--ink-3);
+  opacity: 0;
+  transition: opacity var(--d-2), background-color var(--d-2);
+}
+.ruler-x:hover .ruler-edge::after { opacity: 0.6; }
+.ruler-edge:hover::after, .desk[data-dragging] .ruler-edge::after { opacity: 1; background: var(--accent); }
+.desk[data-dragging] .ruler-edge { transition: none; }
+
+.ruler-readout {
+  position: absolute;
+  right: 6px;
+  top: 3px;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--chrome);
+  color: var(--ink-2);
+  font: 500 10px/14px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  -webkit-app-region: no-drag;
+}
+.ruler-readout i { font-style: normal; color: var(--ink-3); }
+.ruler-readout em { font-style: normal; color: var(--ink-3); margin-left: 4px; }
+.ruler-readout b {
+  font-weight: 500;
+  margin-left: 6px;
+  padding-left: 6px;
+  box-shadow: inset 1px 0 0 var(--line-strong);
+  color: var(--accent);
+}
+.ruler-readout:disabled { cursor: default; }
+.ruler-readout:not(:disabled):hover { background: var(--selected); color: var(--ink); }
+
+/* ── grips on the table, beside a narrowed sheet ── */
+.grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  display: grid;
+  place-items: center;
+  cursor: ew-resize;
+  outline: none;
+  -webkit-app-region: no-drag;
+  transition: left var(--spring-glide-ms) var(--spring-glide);
+}
+.grip[data-side='left'] { margin-left: -16px; }
+.grip[data-side='right'] { margin-left: 2px; }
+.desk[data-dragging] .grip { transition: none; }
+.grip-bar {
+  width: 4px;
+  height: 36px;
+  border-radius: 2px;
+  background: var(--ink-3);
+  opacity: 0.55;
+  transition: opacity var(--d-2), background-color var(--d-2), height var(--d-3) var(--e-standard);
+}
+.grip:hover .grip-bar,
+.grip:focus-visible .grip-bar,
+.desk[data-dragging] .grip-bar { opacity: 1; background: var(--accent); height: 56px; }
+.grip:focus-visible .grip-bar { box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .table > .canvas, .ruler-span, .ruler-ticks, .bp, .ruler-edge, .grip, .ruler-ghost { transition-duration: 0s; }
+  .bp[data-snap], .desk[data-snap] .grip-bar { animation: none; }
+}
+[data-motion='reduced'] .table > .canvas,
+[data-motion='reduced'] .ruler-span,
+[data-motion='reduced'] .ruler-ticks,
+[data-motion='reduced'] .ruler-edge,
+[data-motion='reduced'] .grip,
+[data-motion='reduced'] .ruler-ghost { transition-duration: 0s; }
+[data-motion='reduced'] .bp[data-snap],
+[data-motion='reduced'] .desk[data-snap] .grip-bar { animation: none; }
+
+/* ── sidebar slots the main session owns: security chip, site info ── */
+.address-chip {
+  flex: none;
+  height: 28px;
+  margin-left: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+  line-height: var(--lh-sm);
+  transition: background-color var(--d-1), color var(--d-2);
+}
+.address-chip:hover { background: var(--hover); color: var(--ink-2); }
+.address-chip:active { transform: scale(0.97); }
+.address-chip[aria-expanded='true'] { background: var(--selected); color: var(--ink); }
+.address-chip[data-security='insecure'] { color: var(--caution); }
+.address-chip + .address-main { padding-left: var(--s-1); }
+.site-info-slot { flex: none; }
+.address-copy { position: relative; }
+.copy-clean {
+  position: absolute;
+  right: calc(100% + 4px);
+  top: 50%;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--accent);
+  color: var(--accent-ink, var(--chrome));
+  font-size: 10px;
+  line-height: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(6px, -50%);
+  transition: opacity var(--d-2) var(--e-out), transform var(--d-3) var(--e-emph);
+}
+.copy-clean[data-on='true'] { opacity: 1; transform: translate(0, -50%); }
+[data-motion='reduced'] .copy-clean { transition: opacity var(--d-2); transform: translate(0, -50%); }
+.site-info-slot:empty { display: none; }
+
+/* ── split view: several sheets on one table ── */
+.panes {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  animation: canvas-in var(--d-4) var(--e-out) both;
+}
+.panes[data-dir='column'] { flex-direction: column; }
+.pane {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  transition: flex-grow var(--d-4) var(--e-emph), opacity var(--d-3) var(--e-out);
+}
+/* A sheet joining the split opens from nothing; the others make room for it. */
+@starting-style {
+  .panes .pane { flex-grow: 0.001; opacity: 0; }
+}
+.panes[data-dragging] .pane { transition: none; }
+.pane-head {
+  flex: none;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px 0 6px;
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+  line-height: var(--lh-xs);
+  cursor: default;
+  -webkit-app-region: no-drag;
+  transition: color var(--d-3) var(--e-out);
+}
+.pane-index { font: 500 10px/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); transition: color var(--d-3) var(--e-out); }
+.pane-host { flex: none; color: inherit; font-weight: var(--w-medium); }
+.pane-title {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  opacity: 0.8;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
+}
+.pane[data-active='true'] .pane-head { color: var(--ink); }
+.pane[data-active='true'] .pane-index { color: var(--accent); }
+.pane-scale {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  font-size: 10px;
+  color: var(--ink-2);
+}
+.pane-scale i { font-style: normal; color: var(--ink-3); }
+.pane-scale b { font-weight: 500; margin-left: 6px; padding-left: 6px; box-shadow: inset 1px 0 0 var(--line-strong); color: var(--ink-3); }
+.pane[data-active='true'] .pane-scale b { color: var(--accent); }
+.pane-close { width: 22px; height: 22px; opacity: 0; transition: opacity var(--d-2); }
+.pane-head:hover .pane-close, .pane-close:focus-visible { opacity: 1; }
+.pane-sheet { flex: 1; min-height: 0; height: auto; border-radius: var(--r-xs); box-shadow: 0 0 0 1px transparent; transition: box-shadow var(--d-3) var(--e-out); }
+.pane[data-active='true'] .pane-sheet { box-shadow: 0 0 0 1px var(--line-strong); }
+
+.divider {
+  flex: none;
+  width: 8px;
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  outline: none;
+  -webkit-app-region: no-drag;
+}
+.panes[data-dir='column'] .divider { width: auto; height: 8px; cursor: row-resize; }
+.divider-bar {
+  width: 2px;
+  height: 32px;
+  border-radius: 1px;
+  background: var(--ink-3);
+  opacity: 0;
+  transition: opacity var(--d-2), height var(--d-3) var(--e-standard), background-color var(--d-2);
+}
+.panes[data-dir='column'] .divider-bar { width: 32px; height: 2px; }
+.divider:hover .divider-bar, .divider:focus-visible .divider-bar, .panes[data-dragging] .divider-bar {
+  opacity: 1;
+  background: var(--accent);
+}
+.divider:hover .divider-bar { height: 48px; }
+.panes[data-dir='column'] .divider:hover .divider-bar { height: 2px; width: 48px; }
+.divider:focus-visible .divider-bar { box-shadow: 0 0 0 2px var(--chrome), 0 0 0 4px var(--accent); }
+[data-motion='reduced'] .pane,
+[data-motion='reduced'] .pane-sheet { transition: none; }
+
+/* ── focus mode: the sidebar steps away; a hover on the left edge brings it back ── */
+.app[data-focus='true'][data-side='left'] .canvas-wrap { padding-left: var(--inset); }
+.app[data-focus='true'][data-side='right'] .canvas-wrap { padding-right: var(--inset); }
+.focus-edge {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: max(var(--inset), 6px);
+  z-index: 5;
+}
+.app[data-side='right'] .focus-edge { left: auto; right: 0; }
+
+/* ── isolated spaces: a notch on the glyph, a quiet label by the name ── */
+.space[data-isolated] { position: relative; }
+.space[data-isolated]::after {
+  content: '';
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 1px;
+  background: var(--tint, var(--accent));
+  box-shadow: 0 0 0 1.5px var(--chrome);
+}
+.space-iso {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-3);
+  font-size: 9px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}

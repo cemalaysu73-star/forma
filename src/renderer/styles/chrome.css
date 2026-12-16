@@ -1,0 +1,515 @@
+/* The browser chrome (r5, Ada docked at the top): the band, the capsule, the tray for trusted
+   questions, and the page area. Island tokens (island/island.css) for the band and the capsule,
+   tokens.css for the rest. */
+
+.app {
+  --band-h: var(--island-band);
+  height: 100vh;
+  display: grid;
+  grid-template-rows: var(--band-h) auto minmax(0, 1fr);
+  background: var(--island-ground);
+  transition: grid-template-rows var(--spring-sheet-ms) var(--spring-sheet);
+}
+.app--loading { height: 100vh; background: var(--island-ground); }
+/* Focus mode: the band folds away to a 3 px edge the pointer can find; HTML fullscreen: gone. */
+.app[data-band='away'] { --band-h: 3px; }
+.app[data-fullscreen='true'] { --band-h: 0px; transition: none; }
+
+/* ── the band ── */
+.band {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--island-ground);
+  -webkit-app-region: drag; /* the band moves the window; every control in it is no-drag */
+  z-index: 1;
+}
+.focus-edge {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 5;
+  -webkit-app-region: no-drag;
+}
+
+/* ── the capsule: the body is an IslandBody (9-slice) drawn under .cap by Capsule.tsx ── */
+.cap-stage {
+  position: absolute; inset: 0;
+  /* The body's soft shadow reaches past the band's lower edge, where the page view would cut it
+     with a hard line (visible in the light theme): fade it out over the last few pixels instead. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 6px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 6px), transparent);
+  transition: opacity var(--d-2) linear;
+}
+/* Focus mode / fullscreen: the band is a hover strip; nothing of the capsule shows in it. */
+.app[data-band='away'] .cap-stage { opacity: 0; visibility: hidden; transition: opacity var(--d-1) linear, visibility 0s var(--d-1); }
+.cap-body {
+  position: absolute; left: 0; top: 0;
+  height: var(--island-h);
+  border-radius: var(--island-r);
+  background: var(--island-body);
+  border: 1px solid var(--island-edge);
+  /* The 9-slice's top pieces carry the inner light; the resting shadow is the island's, at half
+     strength: it has only 6 px below the capsule before the page. */
+  box-shadow:
+    inset 0 1px 0 var(--island-inner),
+    0 10px 30px -8px rgba(var(--island-shadow), calc(var(--island-shadow-a) * 0.5));
+  pointer-events: none;
+}
+.cap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: var(--island-h);
+  z-index: 1;
+  color: var(--island-ink);
+  will-change: transform;
+}
+.cap-row {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: var(--island-h);
+  width: max-content;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  white-space: nowrap;
+  will-change: transform;
+}
+.cap-nav, .cap-wc { display: flex; align-items: center; }
+.cap-g { display: block; flex: none; }
+
+/* Small controls in the island's line weight. Hover 0 ms in, 160 ms out; press 0.94 (.isl-ctl). */
+.cap-ctl {
+  width: 30px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--island-r-ctl);
+  color: var(--island-ink-2);
+}
+.cap-ctl:hover { color: var(--island-ink); }
+.cap-ctl:disabled { color: var(--island-ink-4); background: none; transform: none; }
+/* The end controls are concentric with the capsule (radius 22, inset 4: 18). */
+.cap-first { border-radius: 18px var(--island-r-ctl) var(--island-r-ctl) 18px; }
+.cap-w { width: 34px; color: var(--island-ink-3); }
+.cap-x { border-radius: var(--island-r-ctl) 18px 18px var(--island-r-ctl); }
+.cap-x:hover { background: var(--island-close); color: #fff; }
+.cap-x:active { background: var(--island-close); color: #fff; }
+/* Back and forward nudge their arrow the way they go; reload turns a quarter-step. */
+.cap-nav .cap-g { transition: transform 340ms cubic-bezier(.25, 1.6, .45, 1); }
+.cap-nav .cap-ctl[aria-label='Back']:active:not(:disabled) .cap-g { transform: translateX(calc(-1.5px * var(--travel))); transition-duration: 70ms; }
+.cap-nav .cap-ctl[aria-label='Forward']:active:not(:disabled) .cap-g { transform: translateX(calc(1.5px * var(--travel))); transition-duration: 70ms; }
+.cap-nav .cap-ctl[aria-label='Reload']:active .cap-g { transform: rotate(calc(40deg * var(--travel))); transition-duration: 70ms; }
+
+/* The focus ring sits inside the control, so it never crosses the capsule's edge. */
+/* Drawn as an inset ring (not an outline): the slot clips overflow for its fade, and an outline in
+   it lost its straight edges. */
+.cap :focus-visible:not(input) { outline: none; box-shadow: inset 0 0 0 2px var(--island-accent); }
+.cap-site:focus-visible, .cap-seg:focus-visible { border-radius: 18px; }
+
+/* The middle slot: its width springs to its content (Capsule.tsx); long addresses fade out. */
+.cap-slot { flex: none; height: 36px; overflow: hidden; display: flex; align-items: center; }
+.cap-slot[data-over] { mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+.cap-host-box { flex: none; display: inline-flex; align-items: center; height: 36px; }
+
+.cap-site {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px 0 9px;
+  border-radius: 18px;
+  text-align: left;
+}
+.cap-mark { width: 16px; height: 16px; flex: none; display: grid; place-items: center; }
+.cap-quadrant { color: var(--island-accent); }
+.cap-flag {
+  display: inline-flex; align-items: center; gap: 4px;
+  font: 500 11px/1 var(--font-mono);
+  color: var(--caution);
+}
+.cap-host { display: inline-flex; align-items: center; height: 16px; }
+.cap-host .path { animation: cap-path-in 140ms cubic-bezier(0, 0, 0, 1); }
+.cap-placeholder { color: var(--island-ink-3); font-family: var(--font-sans); font-size: var(--t-base); letter-spacing: var(--tr-base); }
+@keyframes cap-path-in { from { opacity: 0; } }
+
+/* The address crossfades by geometry: out rises and fades, in rises from below. */
+.cap-swap { position: relative; display: inline-grid; }
+.cap-swap-item { grid-area: 1 / 1; animation: cap-in 220ms cubic-bezier(0, 0, 0, 1) both; }
+.cap-swap-item:only-child { animation: none; }
+.cap-swap-item[data-out] { position: absolute; left: 0; top: 0; pointer-events: none; animation: cap-out 110ms cubic-bezier(.3, 0, 1, 1) both; }
+@keyframes cap-in { from { opacity: 0; transform: translateY(calc(4px * var(--travel))); } }
+@keyframes cap-out { to { opacity: 0; transform: translateY(calc(-4px * var(--travel))); } }
+
+.cap-env { display: inline-flex; align-items: center; margin: 0 4px 0 -4px; }
+.cap-private {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 0 8px 0 4px;
+  font-size: 10.5px; line-height: 1; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--island-ink-3);
+}
+.cap-div { width: 1px; height: 16px; margin: 0 4px; flex: none; background: var(--island-edge); }
+
+.cap-seg {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px 0 9px;
+  border-radius: 18px;
+  color: var(--island-ink-2);
+}
+.cap-seg .isl-count b { min-width: 8px; display: inline-block; }
+.cap-seg[aria-expanded='true'] { background: var(--island-body-3); color: var(--island-ink); }
+
+/* Load hairline: 1 px along the bottom inner edge, scaled by Capsule.tsx. */
+.cap-load {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  z-index: 2;
+  background: var(--island-accent);
+  transform-origin: 0 0;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/* Studio's grip sits at the capsule's left end; its satellites slide out to the left (C). */
+.cap-dock { display: flex; align-items: center; -webkit-app-region: no-drag; }
+/* Until C's grip lands, the compact dock lies as a row inside the capsule's left end. */
+
+/* Find in page takes the host's place inside the capsule. */
+.cap .address.find {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  min-width: 300px;
+  background: none;
+  box-shadow: none;
+  border-radius: 18px;
+  padding: 0 2px 0 10px;
+}
+.cap .find:focus-within { box-shadow: none; background: var(--island-body-2); }
+.cap .find .icon-btn { width: 28px; height: 28px; border-radius: var(--island-r-ctl); color: var(--island-ink-2); }
+.cap .find .icon-btn:hover { background: var(--island-body-3); color: var(--island-ink); }
+.cap .find-input { font: 450 12.5px/16px var(--font-mono); letter-spacing: 0; color: var(--island-ink); caret-color: var(--island-accent); }
+.cap .find-count, .cap .find-icon { color: var(--island-ink-3); }
+
+/* An unfocused window: the capsule's ink steps back, as the OS does for title bars. */
+.app[data-blur] .cap-row { opacity: 0.72; transition: opacity 160ms linear; }
+
+/* ── the tray: trusted questions take room from the page, never cover it ── */
+.tray {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--island-ground);
+  min-height: 0;
+}
+.tray:has(.prompt) { padding: 2px var(--s-4) 10px; gap: var(--s-2); }
+.tray .prompt {
+  width: min(520px, 100%);
+  border-radius: var(--island-r-in);
+  background: var(--island-body);
+  box-shadow: inset 0 1px 0 var(--island-inner), 0 0 0 1px var(--island-edge);
+  color: var(--island-ink);
+}
+.tray .prompt-text { color: var(--island-ink-2); }
+.tray .prompt-text strong { color: var(--island-ink); }
+
+/* ── the page area: edge to edge, radius 0 ── */
+.canvas-wrap { min-width: 0; min-height: 0; }
+.canvas {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 0;
+  background: var(--canvas);
+  -webkit-app-region: no-drag;
+}
+.canvas > * { animation: canvas-in var(--d-3) var(--e-out) both; }
+@keyframes canvas-in {
+  from { opacity: 0; transform: translateY(calc(4px * var(--travel))); }
+}
+/* Split panes and a narrowed sheet keep square corners too. */
+.table > .canvas, .pane-sheet { border-radius: 0; }
+
+/* ── kept from the earlier shell: find, prompts, loading glyph, start page, states ── */
+.swap { position: relative; width: 14px; height: 14px; display: block; }
+.swap > svg {
+  position: absolute; inset: 0;
+  transition: opacity 120ms var(--e-standard), transform var(--spring-settle-ms) var(--spring-settle);
+}
+.swap > svg:last-child { opacity: 0; transform: scale(0.6); color: var(--accent); }
+.address-copy[data-copied='true'] .swap > svg:first-child { opacity: 0; transform: scale(0.6); }
+.address-copy[data-copied='true'] .swap > svg:last-child { opacity: 1; transform: scale(1); }
+
+
+/* Find takes the address slot. Its parts arrive from the right in one step (the field is
+   already where the address was); it leaves by fading, and the address fades back in. */
+.address { animation: slot-in 160ms var(--e-out); }
+.find { gap: 2px; padding: 0 var(--s-1) 0 var(--s-3); animation: none; }
+.find > * { animation: find-in var(--spring-sheet-ms) var(--spring-sheet) both; }
+.find > :nth-child(n + 3) { animation-delay: 30ms; }
+.find[data-leaving] { opacity: 0; transition: opacity 100ms var(--e-in); }
+@keyframes slot-in { from { opacity: 0; } }
+@keyframes find-in { from { opacity: 0; transform: translateX(calc(6px * var(--travel))); } }
+.find-icon { color: var(--ink-3); flex: none; margin-right: var(--s-1); }
+.find-input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; padding: 0; }
+/* The field is the whole bar: it carries the focus, drawn as the accent ring of the slot. */
+.find-input:focus-visible { outline: none; }
+.find:focus-within { box-shadow: inset 0 1px 0 var(--highlight), 0 0 0 1px var(--accent); }
+.find-input::placeholder { color: var(--ink-3); }
+.find-count { font-size: var(--t-xs); color: var(--ink-3); white-space: nowrap; padding: 0 var(--s-1); }
+.find-count b { font-weight: var(--w-regular); color: var(--ink); }
+.find[data-miss] .find-count { color: var(--ink-2); }
+.find[data-miss] .find-icon { color: var(--ink-2); }
+
+
+/* ── permission prompt (trusted chrome) ──
+   It opens in place: its height grows from 0 (interpolate-size) so the list below slides down
+   instead of jumping, and its contents rise in after it. Leaving needs the parent to keep it
+   mounted for 160 ms with [data-exit] (see notes/r2-motion.md); it then closes the same way. */
+.prompt {
+  flex: none;
+  padding: var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--raised);
+  box-shadow: inset 0 1px 0 var(--highlight), 0 0 0 1px var(--line);
+  overflow: hidden;
+  transition: height var(--spring-sheet-ms) var(--spring-sheet), padding var(--spring-sheet-ms) var(--spring-sheet),
+    margin var(--spring-sheet-ms) var(--spring-sheet), opacity 160ms var(--e-out);
+}
+@starting-style {
+  .prompt { height: 0; padding-block: 0; margin-top: calc(-1 * var(--s-2)); opacity: 0; }
+}
+.prompt > * { transition: opacity 180ms var(--e-out) 60ms, transform var(--spring-sheet-ms) var(--spring-sheet) 60ms; }
+@starting-style {
+  .prompt > * { opacity: 0; transform: translateY(calc(-4px * var(--travel))); }
+}
+[data-exit] > .prompt, .prompt[data-exit] {
+  height: 0;
+  padding-block: 0;
+  margin-top: calc(-1 * var(--s-2));
+  opacity: 0;
+  transition-duration: 160ms, 160ms, 160ms, 100ms;
+  transition-timing-function: var(--e-in);
+}
+[data-motion='reduced'] .prompt { transition-property: opacity; }
+.prompt-text { margin: 0 0 var(--s-3); color: var(--ink-2); overflow-wrap: anywhere; }
+.prompt-text strong { color: var(--ink); font-weight: var(--w-medium); }
+.prompt-remember {
+  display: flex; align-items: center; gap: var(--s-2);
+  font-size: var(--t-sm); line-height: var(--lh-sm); color: var(--ink-3);
+  margin-bottom: var(--s-3);
+}
+.prompt-remember input { accent-color: var(--accent); margin: 0; }
+.prompt-actions { display: flex; justify-content: flex-end; gap: var(--s-2); }
+.prompt-actions .btn { height: 28px; }
+
+
+/* loading: the quadrant pivots a quarter turn at a time, each turn settling like a detent */
+.pivot { color: var(--accent); overflow: visible; }
+.pivot .pivot-leaf { transform-origin: 8px 8px; animation: pivot 1.6s infinite; animation-timing-function: var(--spring-snap); }
+@keyframes pivot {
+  0% { transform: rotate(0deg); }
+  25% { transform: rotate(90deg); }
+  50% { transform: rotate(180deg); }
+  75% { transform: rotate(270deg); }
+  100% { transform: rotate(360deg); }
+}
+.pivot .pivot-ring { opacity: 0.22; }
+[data-motion='reduced'] .pivot .pivot-leaf { animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: 0.35; } }
+
+
+/* ── start page ── */
+.start {
+  height: 100%;
+  overflow: auto;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  row-gap: var(--s-5);
+  padding: var(--s-5) clamp(var(--s-6), 6vw, 112px) var(--s-5);
+}
+.start-top {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: var(--t-sm); line-height: var(--lh-sm); letter-spacing: var(--tr-sm);
+  color: var(--ink-3);
+}
+.start-space { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--ink-2); font-weight: var(--w-medium); }
+.start-space-mark { color: var(--tint); }
+.start-clock { display: inline-flex; align-items: baseline; gap: var(--s-3); }
+.start-clock time { color: var(--ink); font-size: var(--t-md); }
+
+.start-body {
+  align-self: center;
+  width: 100%;
+  max-width: 1120px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-7);
+  padding-bottom: 6vh; /* optical centre sits a little above the true centre */
+}
+.start-focus { display: flex; flex-direction: column; gap: var(--s-3); }
+.start-label {
+  margin: 0;
+  font-size: var(--t-xs); line-height: 16px; letter-spacing: 0.06em;
+  font-weight: var(--w-medium);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.focus-input {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+  min-height: calc(var(--lh-display) * 1);
+  font-size: var(--t-display); line-height: var(--lh-display); letter-spacing: var(--tr-display);
+  font-weight: var(--w-medium);
+  color: var(--ink);
+  caret-color: var(--accent);
+  text-wrap: balance;
+}
+.focus-input::placeholder { color: var(--ink-3); opacity: 0.7; }
+.focus-input:focus-visible { outline: none; }
+
+.start-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--s-7);
+  padding-top: var(--s-5);
+}
+.start-col { min-width: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+.start-favs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px var(--s-2); }
+.start-fav, .start-recent-row {
+  height: 36px;
+  width: 100%;
+  display: flex; align-items: center; gap: var(--s-3);
+  padding: 0 var(--s-2);
+  margin-left: calc(-1 * var(--s-2));
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+  text-align: left;
+  transition: background-color var(--hover-out) var(--e-standard), color var(--hover-out);
+}
+.start-fav:hover, .start-recent-row:hover { background: var(--hover); color: var(--ink); transition-duration: var(--hover-in); }
+.start-fav:active, .start-recent-row:active { background: var(--pressed); transition-duration: var(--press); }
+.start-fav-title, .start-recent-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.start-recent { list-style: none; margin: 0; padding: 0; }
+.start-recent-host { color: var(--ink-3); font-size: var(--t-sm); white-space: nowrap; }
+.start-empty { margin: 0; max-width: 40ch; color: var(--ink-3); }
+.start-empty kbd { margin: 0 1px; }
+
+.start-hints {
+  display: flex; gap: var(--s-5); flex-wrap: wrap;
+  font-size: var(--t-sm); line-height: var(--lh-sm); color: var(--ink-3);
+}
+.keys { display: inline-flex; gap: 3px; margin-right: 6px; vertical-align: 1px; }
+
+/* Daily arrival: one composed moment, never on return. Three steps at most:
+   1. the quadrant's leaf is drawn open like a compass stroke, the header fades in;
+   2. the focus line rises and settles (the settle spring: a hair of overshoot);
+   3. the rule is drawn left to right, the columns and key hints follow it.
+   With --travel 0 everything only fades. */
+.start-grid { position: relative; }
+.start-grid::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: var(--hair);
+  background: var(--line);
+  transform-origin: 0 50%;
+}
+.start[data-arrive='wait'] > * { opacity: 0; }
+.start[data-arrive='true'] .start-top { animation: fade-in 240ms var(--e-out) both; }
+.start[data-arrive='true'] .mark-sweep {
+  transform-box: view-box;
+  transform-origin: 2px 14px;
+  animation: sweep var(--spring-swing-ms) var(--spring-swing) 40ms both;
+}
+.start[data-arrive='true'] .start-focus { animation: rise var(--spring-settle-ms) var(--spring-settle) 70ms both, fade-in 240ms var(--e-out) 70ms both; }
+.start[data-arrive='true'] .start-grid::before { animation: draw var(--spring-glide-ms) var(--spring-glide) 140ms both; }
+.start[data-arrive='true'] .start-col,
+.start[data-arrive='true'] .start-hints { animation: rise-soft 260ms var(--e-out) 190ms both; }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes rise { from { transform: translateY(calc(12px * var(--travel))); } }
+@keyframes rise-soft { from { opacity: 0; transform: translateY(calc(6px * var(--travel))); } }
+@keyframes draw { from { transform: scaleX(calc(1 - var(--travel))); opacity: calc(1 - var(--travel)); } }
+@keyframes sweep { from { transform: rotate(calc(-90deg * var(--travel))); } }
+
+@media (max-width: 900px) {
+  .start-grid { grid-template-columns: 1fr; row-gap: var(--s-5); }
+  .focus-input { font-size: var(--t-xl); line-height: var(--lh-xl); }
+}
+
+/* ── states drawn in the canvas (crash, connection, certificate) ──
+   A note on the drawing, not a modal: the glyph in a registered stamp, a plain title, the
+   reason, the browser's own error code as a mono note, then the way forward. It arrives in
+   three steps; with --travel 0 it only fades. */
+.state-panel {
+  height: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--s-6);
+  display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
+  gap: var(--s-3);
+}
+.state-icon {
+  box-sizing: content-box;
+  width: 20px; height: 20px;
+  padding: 10px;
+  margin-bottom: var(--s-2);
+  color: var(--ink-2);
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 var(--hair) var(--line-strong);
+  animation: stamp-in var(--spring-settle-ms) var(--spring-settle) both;
+}
+.state-icon--caution { color: var(--caution); box-shadow: inset 0 0 0 var(--hair) var(--caution); }
+.state-title {
+  margin: 0;
+  font-size: var(--t-xl); line-height: var(--lh-xl); letter-spacing: var(--tr-xl);
+  font-weight: var(--w-medium);
+  overflow-wrap: anywhere;
+  animation: state-in 240ms var(--e-out) 30ms both;
+}
+.state-text { margin: 0; max-width: 52ch; color: var(--ink-2); font-size: var(--t-md); line-height: 22px; letter-spacing: var(--tr-md); animation: state-in 240ms var(--e-out) 60ms both; }
+.state-text strong { color: var(--ink); font-weight: var(--w-medium); }
+.state-code {
+  margin: 0;
+  padding: 2px 0 2px var(--s-2);
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+  box-shadow: inset 2px 0 0 var(--line-strong);
+  animation: state-in 240ms var(--e-out) 60ms both;
+}
+.state-actions {
+  display: flex; flex-wrap: wrap; gap: var(--s-2);
+  margin-top: var(--s-2);
+  padding-top: var(--s-4);
+  align-self: stretch;
+  box-shadow: inset 0 var(--hair) 0 var(--line);
+  animation: state-in 240ms var(--e-out) 90ms both;
+}
+@keyframes state-in { from { opacity: 0; transform: translateY(calc(4px * var(--travel))); } }
+@keyframes stamp-in { from { transform: scale(calc(1 - 0.12 * var(--travel))); opacity: 0; } }
+
+
+/* No match: the field says no with one short lateral nudge (3px → 0), then rests. */
+.find[data-miss] .find-input { animation: nope 260ms var(--e-out); }
+@keyframes nope {
+  20% { transform: translateX(calc(3px * var(--travel))); }
+  45% { transform: translateX(calc(-2px * var(--travel))); }
+  70% { transform: translateX(calc(1px * var(--travel))); }
+}
